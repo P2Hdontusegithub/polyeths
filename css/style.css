@@ -97,8 +97,23 @@ kbd {
   padding: 0 5px; font-weight: 700; font-family: inherit;
   box-shadow: 0 2px 0 #8a93a3;
 }
+.card.char { border-color: var(--c); }
+.card.char h3 { color: var(--c); }
 .naoh { color: #4cd97b; font-weight: 700; }
 .oxid { color: #c58aff; font-weight: 700; }
+.acid { color: #e9e24a; font-weight: 700; }
+.base { color: #6fb6ff; font-weight: 700; }
+.solv { color: #ff9a55; font-weight: 700; }
+.water { color: #5aa2f5; font-weight: 700; }
+.hot { color: #ff7a3d; font-weight: 700; }
+.elec { color: #ffe95a; font-weight: 700; }
+
+/* ---------- Chọn map ---------- */
+.map-select { display: flex; gap: 8px; justify-content: center; margin: 0 0 10px; flex-wrap: wrap; }
+.map-select button { display: flex; flex-direction: column; align-items: center; min-width: 9em; padding: 6px 14px; }
+.map-select button small { font-weight: 400; opacity: 0.75; font-size: 0.8em; }
+.map-select button.active { border-color: #7fd6ff; box-shadow: 0 0 0 2px rgba(127, 214, 255, 0.35); }
+.map-select button:disabled { opacity: 0.4; cursor: not-allowed; filter: none; }
 .small { font-size: 0.9em; opacity: 0.85; }
 summary { cursor: pointer; font-weight: 700; }
 .actions { display: flex; gap: 10px; justify-content: center; margin-top: 6px; }

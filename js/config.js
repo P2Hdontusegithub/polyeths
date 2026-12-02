@@ -36,6 +36,7 @@
         color: '#7fd6ff',
         transparent: true,  // cho ánh sáng đi qua
         impactResistant: false,
+        liquids: {},        // bể nào "lội qua được" (xem LIQUIDS); còn lại phải nhảy qua
       },
       HDPE: {
         name: 'HDPE',
@@ -46,16 +47,77 @@
         color: '#f4f1e6',
         transparent: false, // đục: chắn tia sáng
         impactResistant: true,
+        liquids: { N: 'run' },
+      },
+      // ---- Map 2: PP & LDPE
+      PP: {
+        name: 'PP',
+        code: 5,
+        w: 26, h: 34,
+        speed: 230,
+        jump: 680,
+        color: '#ffe7a3',
+        heatResistant: true, // đi trên sàn nóng trong thời gian giới hạn (HEAT)
+        liquids: { A: 'run', K: 'run' },
+      },
+      LDPE: {
+        name: 'LDPE',
+        code: 4,
+        w: 26, h: 34,
+        crouchH: 18,        // chiều cao khi uốn mình chui ống (giữ ↓)
+        speed: 225,
+        jump: 700,
+        color: '#b8f0c0',
+        flexible: true,
+        liquids: { A: 'run', K: 'run' },
+      },
+      // ---- Map 3: PVC & PS
+      PVC: {
+        name: 'PVC',
+        code: 3,
+        w: 28, h: 34,
+        speed: 220,
+        jump: 660,
+        color: '#a9bccf',
+        insulated: true,    // đi trên sàn điện giả lập
+        liquids: { A: 'run' },
+      },
+      PS: {
+        name: 'PS',
+        code: 6,
+        w: 26, h: 34,
+        speed: 235,
+        jump: 760,
+        color: '#fbfbf6',
+        light: true,        // đứng được trên bè xốp EPS
+        liquids: { K: 'run' },
       },
     },
 
-    // Bể NaOH: HDPE chạy qua được nhưng phải liên tục di chuyển.
+    // Các loại bể (ký hiệu ô). Nhân vật nào có luật 'run' với bể đó thì lội qua được
+    // (theo giới hạn NAOH bên dưới), còn lại chạm vào là hỏng.
+    LIQUIDS: {
+      N: { label: 'NaOH', name: 'bể NaOH' },
+      X: { label: 'OXY HOÁ', name: 'bể chất thải oxy hoá (giả lập)' },
+      A: { label: 'AXIT', name: 'bể axit loãng (giả lập)' },
+      K: { label: 'KIỀM', name: 'bể dung dịch kiềm (giả lập)' },
+      S: { label: 'DUNG MÔI', name: 'bể dung môi nguy hiểm (giả lập)' },
+      W: { label: 'NƯỚC SÂU', name: 'bể nước sâu' },
+    },
+
+    // Lội bể (NaOH với HDPE, axit/kiềm ở các map sau): phải liên tục di chuyển.
     NAOH: {
       maxExposure: 1.6,     // tổng thời gian tối đa trong bể (s)
       stillSpeed: 50,       // chậm hơn mức này coi như "đứng yên"
       maxStill: 0.3,        // đứng yên quá lâu (s) -> thất bại
       recover: 1.0,         // tốc độ hồi thanh phơi nhiễm khi ra khỏi bể (s/s)
     },
+
+    // Sàn nóng (map PP–LDPE): PP chịu được trong thời gian giới hạn, LDPE thì không
+    HEAT: { max: 2.4, recover: 1.5 },
+    // Bè xốp EPS (map PVC–PS): PS đứng trên bè và giữ hướng để đẩy bè trôi
+    RAFT: { speed: 150 },
+    CROUCH_SPEED: 0.6,      // LDPE bò chậm hơn khi uốn mình
 
     // Máy dập trong Phòng B
     STAMPER: { down: 0.25, waitDown: 0.5, up: 0.5, waitUp: 0.35 },

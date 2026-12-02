@@ -2,6 +2,9 @@
 'use strict';
 require('../js/config.js');
 require('../js/level.js');
+require('../js/level_pp_ldpe.js');
+require('../js/level_pvc_ps.js');
+require('../js/maps.js');
 const Engine = require('../js/engine.js');
 const PE = globalThis.PE;
 
@@ -15,6 +18,14 @@ function newGame(configPatch) {
   const cfg = JSON.parse(JSON.stringify(PE.CONFIG));
   if (configPatch) configPatch(cfg);
   return Engine.createGame(PE.buildLevel(cfg.TILE), cfg);
+}
+
+// Tạo game cho một map theo id ('pet-hdpe' | 'pp-ldpe' | 'pvc-ps')
+function newMap(id, configPatch) {
+  const cfg = JSON.parse(JSON.stringify(PE.CONFIG));
+  if (configPatch) configPatch(cfg);
+  const map = PE.MAPS.find((m) => m.id === id);
+  return Engine.createGame(map.build(cfg.TILE), cfg);
 }
 
 const P = (s, kind) => s.players.find((p) => p.kind === kind);
@@ -41,14 +52,29 @@ function run(s, n, inputs) {
   return s;
 }
 
-// Nguy hiểm với nhân vật kind?
-function lethal(kind, t) {
-  return t === 'X' || (t === 'N' && kind === 'PET');
+// Ô nguy hiểm (phải nhảy qua) với nhân vật p?
+function lethal(s, p, t) {
+  if (t === 'H') return !p.def.heatResistant;
+  if (t === 'E') return !p.def.insulated;
+  return !!s.cfg.LIQUIDS[t] && Engine._internal.liquidRule(p, t) !== 'run';
+}
+
+// Có cầu đang bật / bè xốp (đỡ được p) ngay dưới điểm x không?
+function supportAt(s, p, x, feet) {
+  const L = s.level;
+  const near = (o) => x >= o.x && x <= o.x + o.w && Math.abs(o.y - feet) < 4;
+  if (L.bridge && s.bridgeOn && near(L.bridge)) return true;
+  for (const b of L.bridges || []) if (s.flags[b.when] && near(b)) return true;
+  if (p.def.light) for (const f of s.floats) if (near(f)) return true;
+  return false;
 }
 
 /*
  * Bot theo kịch bản. Mỗi bước (waypoint):
  *   { walk: x }                 đi tới toạ độ x (tự nhảy qua bể nguy hiểm)
+ *     crouch: true              giữ ↓ khi đi (LDPE uốn mình)
+ *     dodge: true               tự nhảy qua khối cầu lăn tới
+ *     near: px                  coi là tới nơi khi cách x dưới px (mặc định 5)
  *   { climb: y, x }             nhảy liên tục (giữ hướng về x) tới khi đứng ở độ cao y
  *   { drop: y }                 bấm xuống để thả qua sàn lưới tới khi đứng ở độ cao y
  *   { wait: (s) => bool }       đứng yên tới khi điều kiện đúng
@@ -71,7 +97,8 @@ function botInput(s, bot) {
 
   if (wp.walk !== undefined) {
     const d = wp.walk - cx;
-    if (Math.abs(d) < 5 && p.onGround) { next(); return inp; }
+    if (Math.abs(d) < (wp.near || 5) && p.onGround) { next(); return inp; }
+    if (wp.crouch) inp.down = true;
     if (Math.abs(d) >= 3) { if (d > 0) inp.right = true; else inp.left = true; }
     // tự nhảy qua bể nguy hiểm trước mặt
     const dir = Math.sign(d);
@@ -80,13 +107,19 @@ function botInput(s, bot) {
     const c = Math.floor(front / T);
     const r = Math.floor((feet + 2) / T);
     const t = Engine._internal.tileAt(s, c, r);
-    const bridge = s.level.bridge;
-    const onBridge = s.bridgeOn && front >= bridge.x && front <= bridge.x + bridge.w;
-    if (p.onGround && lethal(bot.kind, t) && !onBridge) inp.jump = true;
+    const onBridge = supportAt(s, p, front, feet);
+    if (p.onGround && lethal(s, p, t) && !onBridge) inp.jump = true;
+    if (wp.dodge && p.onGround) {
+      for (const o of s.orbs) {
+        if (o.type !== 'roll' || !o.active) continue;
+        const ahead = (o.cx - cx) * dir;
+        if (ahead > 0 && ahead < (wp.dodge === true ? 70 : wp.dodge) && Math.abs(o.cy - (feet - o.r)) < 8) inp.jump = true;
+      }
+    }
     // tường thấp trước mặt -> nhảy lên
     const wallX = dir > 0 ? p.x + p.w + 4 : p.x - 4;
     const wall = Engine._internal.tileAt(s, Math.floor(wallX / T), Math.floor((feet - 4) / T));
-    if (p.onGround && wall === '#' && Math.abs(d) > p.w) inp.jump = true;
+    if (p.onGround && !wp.crouch && (wall === '#' || wall === 'H' || wall === 'E') && Math.abs(d) > p.w) inp.jump = true;
     if (!p.onGround && p.vy < 0) inp.jump = true; // giữ phím để nhảy hết lực
   } else if (wp.climb !== undefined) {
     if (p.onGround && feet <= wp.climb + 1) { next(); return inp; }
@@ -121,5 +154,5 @@ function runBots(s, bots, maxFrames = 60 * 120, stopWhen) {
 }
 
 module.exports = {
-  Engine, PE, DT, T, FLOOR_Y, ROOM_Y, col, newGame, P, place, run, makeBot, botInput, runBots,
+  Engine, PE, DT, T, FLOOR_Y, ROOM_Y, col, newGame, newMap, P, place, run, makeBot, botInput, runBots,
 };

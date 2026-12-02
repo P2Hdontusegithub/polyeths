@@ -1,7 +1,7 @@
 {
   "name": "the-polyeths",
   "version": "1.0.0",
-  "description": "The Polyeths — PET & HDPE: game đi cảnh giải đố hợp tác 2 người chơi trên trình duyệt",
+  "description": "The Polyeths — 3 map (PET & HDPE, PP & LDPE, PVC & PS): game đi cảnh giải đố hợp tác 2 người chơi trên trình duyệt",
   "private": true,
   "scripts": {
     "start": "node tools/serve.js 8080",

@@ -6,6 +6,12 @@
  *   inputs = { p1: {left,right,jump,down}, p2: {...} }   (boolean)
  *
  * Vì không phụ thuộc trình duyệt, file này được test trực tiếp bằng Node.
+ *
+ * Engine dùng chung cho mọi map. Mỗi map (js/level*.js) khai báo:
+ *   characters  ['PET','HDPE'] | ['PP','LDPE'] | ['PVC','PS']   (p1, p2)
+ *   các thực thể tuỳ chọn: beams, stampers, press/pad/bridge (finale PET–HDPE),
+ *   orbs (khối cầu dung dịch), floats (bè xốp), triggers (công tắc/chốt),
+ *   doors / bridges mở theo cờ, exitRequires (cờ cần có để mở cửa thoát).
  */
 (function (root) {
   'use strict';
@@ -31,7 +37,8 @@
       vx: 0, vy: 0,
       facing: 1,
       onGround: false,
-      groundType: null,     // 'solid' | 'oneway' | 'naoh' | 'bridge' | 'entity'
+      groundType: null,     // 'solid' | 'oneway' | 'naoh' (lội bể) | 'bridge' | 'float' | 'entity'
+      groundRef: null,      // bè xốp đang đứng (nếu có)
       coyote: 0,
       jumpBuffer: 0,
       jumpHeld: false,
@@ -45,6 +52,8 @@
       beamBlocked: 0,       // hiệu ứng khi HDPE đụng tia sáng
       deaths: 0,
       bracing: false,       // HDPE đang chặn máy dập / máy ép
+      heat: 0,              // thời gian trên sàn nóng (PP)
+      crouch: false,        // LDPE đang uốn mình
     };
     return p;
   }
@@ -52,15 +61,19 @@
   function createGame(level, cfg) {
     cfg = cfg || PE.CONFIG;
     level = level || PE.buildLevel(cfg.TILE);
+    const chars = level.characters || ['PET', 'HDPE'];
     const state = {
       cfg, level,
       time: 0,
-      players: [createPlayer('PET', 'p1', level, cfg), createPlayer('HDPE', 'p2', level, cfg)],
+      players: [createPlayer(chars[0], 'p1', level, cfg), createPlayer(chars[1], 'p2', level, cfg)],
       items: {},
-      gateOpen: false,
-      stampers: level.stampers.map((s) => ({ ...s, bottom: s.retract, blocked: false })),
-      beams: level.beams.map((b) => ({ ...b, hdpeHit: 0, petPass: 0 })),
-      press: { ...level.press, bottom: level.press.retract, blocked: false },
+      flags: {},
+      gateOpen: !level.gate,
+      stampers: (level.stampers || []).map((s) => ({ ...s, bottom: s.retract, blocked: false })),
+      beams: (level.beams || []).map((b) => ({ ...b, hdpeHit: 0, petPass: 0 })),
+      press: level.press ? { ...level.press, bottom: level.press.retract, blocked: false } : null,
+      orbs: (level.orbs || []).map((o) => ({ ...o, cx: o.x0 !== undefined ? o.x0 : o.x, cy: o.y0 !== undefined ? o.y0 : o.y, active: false })),
+      floats: (level.floats || []).map((f) => ({ ...f, home: f.x, thin: true, float: true, riders: 0 })),
       padActive: false,
       bridgeOn: false,
       sync: 0,
@@ -72,7 +85,9 @@
       events: [],
       _msgThrottle: {},
     };
-    for (const it of level.items) state.items[it.id] = false;
+    for (const it of level.items || []) state.items[it.id] = false;
+    for (const tr of level.triggers || []) state.flags[tr.id] = false;
+    updateOrbs(state);
     return state;
   }
 
@@ -97,24 +112,32 @@
     return L.grid[r][c];
   }
 
+  // Luật bể: 'run' = lội qua được (giới hạn thời gian), undefined = phải nhảy qua
+  const liquidRule = (p, t) => (p.def.liquids ? p.def.liquids[t] : undefined);
+
   // Ô nào là "đặc" đối với nhân vật p
+  //   '#' tường/sàn   'H' sàn nóng   'E' sàn điện giả lập  — đặc với mọi nhân vật
+  //   bể lỏng: đặc (lội trên mặt) với nhân vật có luật 'run', ví dụ HDPE với NaOH
   function tileSolidFor(p, t) {
-    if (t === '#') return true;
-    if (t === 'N') return p.kind === 'HDPE'; // HDPE chạy trên mặt bể NaOH (có giới hạn)
-    return false;
+    if (t === '#' || t === 'H' || t === 'E') return true;
+    return liquidRule(p, t) === 'run';
   }
 
   // Các khối động (cửa, máy, cầu, tia sáng...) đặc đối với p
   function dynamicSolids(state, p) {
     const out = [];
     const L = state.level;
-    if (!state.gateOpen) out.push(L.gate);
-    if (!state.exitOpen) out.push(L.exitDoor);
-    if (state.bridgeOn) out.push(L.bridge);
+    if (L.gate && !state.gateOpen) out.push(L.gate);
+    if (L.exitDoor && !state.exitOpen) out.push(L.exitDoor);
+    if (L.bridge && state.bridgeOn) out.push(L.bridge);
+    for (const b of L.bridges || []) if (state.flags[b.when]) out.push(b);
+    for (const d of L.doors || []) if (!state.flags[d.opensWhen]) out.push(d);
     for (const s of state.stampers) out.push({ x: s.x, y: s.top, w: s.w, h: s.bottom - s.top, stamper: s });
     const pr = state.press;
-    out.push({ x: pr.x, y: pr.top, w: pr.w, h: pr.bottom - pr.top, press: pr });
+    if (pr) out.push({ x: pr.x, y: pr.top, w: pr.w, h: pr.bottom - pr.top, press: pr });
     if (!p.def.transparent) for (const b of state.beams) out.push({ x: b.x, y: b.y, w: b.w, h: b.h, beam: b });
+    // Bè xốp EPS chỉ đỡ được nhân vật nhẹ (PS)
+    if (p.def.light) for (const f of state.floats) out.push(f);
     return out;
   }
 
@@ -157,7 +180,7 @@
     // dynamic
     for (const s of dynamicSolids(state, p)) {
       if (s.h <= 0 || !overlaps(p, s)) continue;
-      if (s === state.level.bridge) continue; // cầu mỏng: chỉ va chạm theo phương đứng
+      if (s.thin || s === state.level.bridge) continue; // cầu / bè mỏng: chỉ va chạm theo phương đứng
       if (dx > 0) p.x = s.x - p.w;
       else p.x = s.x + s.w;
       p.vx = 0;
@@ -177,11 +200,12 @@
     const prevTop = p.y, prevBottom = p.y + p.h;
     p.y += dy;
     let landed = null;
+    p.groundRef = null;
     forTiles(state, p, (t, c, r) => {
       const top = r * T, bottom = top + T;
       if (tileSolidFor(p, t)) {
         if (dy > 0 && prevBottom <= top + 0.01) {
-          p.y = top - p.h; p.vy = 0; landed = t === 'N' ? 'naoh' : 'solid';
+          p.y = top - p.h; p.vy = 0; landed = t === '#' || t === 'H' || t === 'E' ? 'solid' : 'naoh';
         } else if (dy < 0 && prevTop >= bottom - 0.01) {
           p.y = bottom; p.vy = 0;
         }
@@ -193,7 +217,8 @@
       if (s.h <= 0 || !overlaps(p, s)) continue;
       if (dy > 0 && prevBottom <= s.y + 0.01) {
         p.y = s.y - p.h; p.vy = 0;
-        landed = s === state.level.bridge ? 'bridge' : 'entity';
+        if (s.float) { landed = 'float'; p.groundRef = s; }
+        else landed = s.thin || s === state.level.bridge ? 'bridge' : 'entity';
       } else if (dy < 0 && prevTop >= s.y + s.h - 0.01) {
         p.y = s.y + s.h; p.vy = 0;
       }
@@ -214,8 +239,12 @@
   }
 
   function respawn(state, p) {
-    const off = p.kind === 'PET' ? -18 : 18;
+    const off = p.slot === 'p1' ? -18 : 18;
     p.dead = false;
+    if (p.crouch) { p.crouch = false; p.h = p.def.h; }
+    p.heat = 0;
+    // bè xốp trôi về chỗ cũ để không bị kẹt khi chơi lại đoạn hồ
+    if (p.def.light) for (const f of state.floats) f.x = f.home;
     p.x = p.respawn.x + off - p.w / 2;
     p.y = p.respawn.y - p.h;
     p.vx = 0; p.vy = 0;
@@ -277,6 +306,7 @@
 
   function updatePress(state, dt) {
     const pr = state.press;
+    if (!pr) return;
     const C = state.cfg.PRESS;
     const closing = state.padActive && !state.complete;
     const target = closing ? pr.floor : pr.retract;
@@ -292,6 +322,61 @@
       say(state, 'Máy ép đã đóng lối đi! PET rời tấm cảm biến để máy nâng lên rồi thử lại.', { color: '#ffd166', ttl: 5 });
     }
     if (!closing) pr.closedMsg = false;
+  }
+
+  // ------------------------------------------------------------------ orbs (khối cầu dung dịch)
+  //   roll: lăn trên sàn từ x0 tới x1 rồi xuất hiện lại ở x0 (phase 0..1 lệch vị trí)
+  //   drip: rơi từ y0 xuống y1 theo chu kỳ (period, s), tốc độ speed (px/s)
+  function updateOrbs(state) {
+    const t = state.time;
+    for (const o of state.orbs) {
+      if (o.type === 'roll') {
+        const span = Math.abs(o.x1 - o.x0);
+        const d = (((t * o.speed + (o.phase || 0) * span) % span) + span) % span;
+        o.cx = o.x0 + Math.sign(o.x1 - o.x0) * d;
+        o.cy = o.y;
+        o.active = true;
+      } else {
+        const cyc = (((t + (o.phase || 0)) % o.period) + o.period) % o.period;
+        o.cx = o.x;
+        o.cy = o.y0 + cyc * o.speed;
+        o.active = o.cy <= o.y1;
+        o.cyc = cyc;
+      }
+    }
+  }
+
+  function orbHits(o, p) {
+    if (!o.active) return false;
+    const nx = clamp(o.cx, p.x + 2, p.x + p.w - 2);
+    const ny = clamp(o.cy, p.y + 2, p.y + p.h);
+    const dx = o.cx - nx, dy = o.cy - ny;
+    return dx * dx + dy * dy < (o.r - 1) * (o.r - 1);
+  }
+
+  // Có chỗ để LDPE đứng thẳng dậy không?
+  function canStand(state, p) {
+    const r = { x: p.x, y: p.y + p.h - p.def.h, w: p.w, h: p.def.h };
+    let ok = true;
+    forTiles(state, r, (t) => { if (tileSolidFor(p, t)) ok = false; });
+    if (!ok) return false;
+    for (const s of dynamicSolids(state, p)) if (!s.thin && s.h > 0 && overlaps(r, s)) return false;
+    return true;
+  }
+
+  function liqName(state, p) {
+    const T = state.level.T;
+    const t = tileAt(state, Math.floor(centerX(p) / T), Math.floor((p.y + p.h + 1) / T));
+    const L = state.cfg.LIQUIDS[t] || state.cfg.LIQUIDS.N;
+    return L.name.replace(' (giả lập)', '');
+  }
+
+  function liquidKillReason(p, t, cfg) {
+    if (t === 'X') return 'rơi vào bể chất thải oxy hoá (giả lập) — nguy hiểm cho cả hai loại nhựa!';
+    if (t === 'N') return 'chạm bể NaOH! Theo luật game PET phải nhảy qua (thực tế còn tuỳ nồng độ, nhiệt độ, thời gian).';
+    if (t === 'W') return 'rơi xuống bể nước sâu! Chỉ bè xốp EPS mới nổi được — và bè chỉ đỡ được PS nhẹ.';
+    const L = cfg.LIQUIDS[t];
+    return `chạm ${L ? L.name : 'bể hoá chất'}! Theo luật game ${p.kind} phải nhảy qua.`;
   }
 
   // ------------------------------------------------------------------ per-player update
@@ -310,7 +395,8 @@
     const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     if (dir !== 0) p.facing = dir;
     const accel = p.onGround ? cfg.ACCEL_GROUND : cfg.ACCEL_AIR;
-    if (dir !== 0) p.vx = approach(p.vx, dir * p.def.speed, accel * dt);
+    const maxSpeed = p.def.speed * (p.crouch ? cfg.CROUCH_SPEED : 1);
+    if (dir !== 0) p.vx = approach(p.vx, dir * maxSpeed, accel * dt);
     else p.vx = approach(p.vx, 0, (p.onGround ? cfg.FRICTION : cfg.ACCEL_AIR * 0.5) * dt);
 
     // --- nhảy (coyote + buffer + nhảy ngắn khi thả phím)
@@ -333,43 +419,106 @@
       p.onGround = false;
     }
 
+    // --- LDPE uốn mình (giữ ↓ trên sàn) để chui khe / ống thấp
+    if (p.def.flexible) {
+      if (input.down && p.onGround && p.groundType !== 'oneway' && !p.crouch) {
+        const ch = p.def.crouchH;
+        p.y += p.h - ch; p.h = ch; p.crouch = true;
+      } else if (!input.down && p.crouch && canStand(state, p)) {
+        p.y -= p.def.h - p.h; p.h = p.def.h; p.crouch = false;
+      }
+    }
+
     // --- trọng lực
     p.vy = Math.min(p.vy + cfg.GRAVITY * dt, cfg.MAX_FALL);
 
-    moveX(state, p, p.vx * dt);
+    // --- PS đứng trên bè xốp + giữ hướng: đẩy bè trôi trên mặt nước (người đi theo bè)
+    let rode = false;
+    const raft = p.onGround && p.groundType === 'float' ? p.groundRef : null;
+    if (raft && dir !== 0) {
+      const want = clamp(raft.x + dir * cfg.RAFT.speed * dt, raft.minX, raft.maxX - raft.w);
+      const moved = want - raft.x;
+      if (Math.abs(moved) > 1e-6) {
+        raft.x = want;
+        moveX(state, p, moved);
+        p.vx = 0;
+        rode = true;
+      }
+    }
+
+    if (!rode) moveX(state, p, p.vx * dt);
     const landed = moveY(state, p, p.vy * dt);
     p.onGround = !!landed;
     p.groundType = landed;
+    p.riding = rode;
 
     // --- bị đẩy vào trong khối (máy dập vừa sượt qua)
     if (p.y > L.heightPx + 64) kill(state, p, 'rơi khỏi bản đồ.');
 
     // --- hoá chất
     const body = { x: p.x + 2, y: p.y + 2, w: p.w - 4, h: p.h - 2 };
-    let touchX = false, touchN = false;
-    forTiles(state, body, (t) => { if (t === 'X') touchX = true; if (t === 'N') touchN = true; });
-    if (touchX && !(state.bridgeOn && p.groundType === 'bridge')) {
-      kill(state, p, 'rơi vào bể chất thải oxy hoá (giả lập) — nguy hiểm cho cả hai loại nhựa!');
+    let lethalT = null;
+    forTiles(state, body, (t) => {
+      if (!cfg.LIQUIDS[t] || liquidRule(p, t) === 'run') return;
+      if (!lethalT || t === 'X') lethalT = t;
+    });
+    if (lethalT && p.groundType !== 'bridge') {
+      kill(state, p, liquidKillReason(p, lethalT, cfg));
       return;
     }
-    if (touchN && !p.def.impactResistant) {
-      kill(state, p, 'chạm bể NaOH! Theo luật game PET phải nhảy qua (thực tế còn tuỳ nồng độ, nhiệt độ, thời gian).');
-      return;
-    }
-    // HDPE đứng trên mặt bể NaOH
-    const N = cfg.NAOH;
+
+    // --- sàn nóng / sàn điện dưới chân
     const T = L.T;
+    let onHot = false, onElec = false;
+    if (p.onGround && p.groundType === 'solid') {
+      const fr = Math.floor((p.y + p.h + 1) / T);
+      for (let c = Math.floor((p.x + 1) / T); c <= Math.floor((p.x + p.w - 1) / T); c++) {
+        const t = tileAt(state, c, fr);
+        if (t === 'H') onHot = true;
+        if (t === 'E') onElec = true;
+      }
+    }
+    if (onElec && !p.def.insulated) {
+      kill(state, p, `chạm sàn điện giả lập! Trong game chỉ PVC (cách điện) mới đi qua được.`);
+      return;
+    }
+    if (onHot) {
+      if (!p.def.heatResistant) {
+        kill(state, p, `chạm sàn nóng! ${p.kind} không chịu nhiệt như PP (luật game giả lập).`);
+        return;
+      }
+      p.heat += dt;
+      if (p.heat > cfg.HEAT.max) {
+        kill(state, p, 'ở trên sàn nóng quá lâu — PP chỉ chịu nhiệt tương đối, có giới hạn!');
+        return;
+      }
+    } else if (p.onGround) {
+      // chỉ hạ nhiệt khi đứng trên chỗ mát (nhảy lên không làm nguội)
+      p.heat = Math.max(0, p.heat - cfg.HEAT.recover * dt);
+    }
+
+    // --- khối cầu dung dịch
+    for (const o of state.orbs) {
+      if (orbHits(o, p)) {
+        kill(state, p, 'chạm khối cầu dung dịch nguy hiểm (giả lập)!');
+        return;
+      }
+    }
+
+    // Lội bể (HDPE–NaOH, PP/LDPE–axit/kiềm, PVC–axit, PS–kiềm)
+    const N = cfg.NAOH;
     const underCenter = tileAt(state, Math.floor(centerX(p) / T), Math.floor((p.y + p.h + 1) / T));
-    p.naoh.inside = p.onGround && (p.groundType === 'naoh' || underCenter === 'N');
+    p.naoh.inside = p.onGround && (p.groundType === 'naoh' ||
+      (p.groundType === 'solid' && !!cfg.LIQUIDS[underCenter] && liquidRule(p, underCenter) === 'run'));
     if (p.naoh.inside) {
       p.naoh.exposure += dt;
       if (Math.abs(p.vx) < N.stillSpeed) p.naoh.still += dt; else p.naoh.still = 0;
       if (p.naoh.still > N.maxStill) {
-        kill(state, p, 'dừng lại trong bể NaOH! HDPE phải chạy liên tục.');
+        kill(state, p, `dừng lại trong ${liqName(state, p)}! ${p.kind} phải chạy liên tục.`);
         return;
       }
       if (p.naoh.exposure > N.maxExposure) {
-        kill(state, p, 'ở trong bể NaOH quá lâu (giới hạn thời gian giả lập).');
+        kill(state, p, `ở trong ${liqName(state, p)} quá lâu (giới hạn thời gian giả lập).`);
         return;
       }
     } else {
@@ -394,8 +543,21 @@
       }
     }
 
+    // --- công tắc / chốt (chỉ đúng nhân vật mới kích hoạt được)
+    for (const tr of L.triggers || []) {
+      if (state.flags[tr.id] || !overlaps(p, tr)) continue;
+      if (tr.owner === p.kind) {
+        state.flags[tr.id] = true;
+        if (tr.msg) say(state, tr.msg, { color: '#9be564', ttl: 6 });
+        emit(state, 'pad');
+        emit(state, 'door');
+      } else if (tr.hint) {
+        say(state, tr.hint, { throttle: 4, key: 'tr' + tr.id, color: '#ffd166' });
+      }
+    }
+
     // --- checkpoint
-    if (p.onGround && p.groundType !== 'naoh' && p.groundType !== 'bridge') {
+    if (p.onGround && p.groundType !== 'naoh' && p.groundType !== 'bridge' && p.groundType !== 'float') {
       const cps = L.checkpoints;
       for (let i = cps.length - 1; i > p.checkpoint; i--) {
         if (centerX(p) >= cps[i].x && Math.abs(p.y + p.h - cps[i].y) < 2) {
@@ -415,7 +577,54 @@
     state.time += dt;
     const L = state.level;
     const [pet, hdpe] = state.players;
+    updateOrbs(state);
 
+    if (L.pad) updatePadLegacy(state, pet, hdpe);
+
+    // 2) Máy móc
+    updateStampers(state, dt);
+    updatePress(state, dt);
+
+    // 3) Nhân vật
+    updatePlayer(state, pet, inputs.p1, dt);
+    updatePlayer(state, hdpe, inputs.p2, dt);
+    for (const p of state.players) p.bracing = false;
+    for (const s of state.stampers) if (s.blocked && s.blocker) s.blocker.bracing = true;
+    if (state.press && state.press.blocked && state.press.blocker) state.press.blocker.bracing = true;
+
+    // 4) Cửa vào phòng phối hợp
+    if (!state.gateOpen && L.gate.requires.every((id) => state.items[id])) {
+      state.gateOpen = true;
+      say(state, L.gateMsg || 'Đủ Vật phẩm A và B — cửa phòng phối hợp đã mở!', { color: '#9be564', ttl: 5 });
+      emit(state, 'door');
+    }
+
+    // 5) Thử thách cuối
+    if (L.pad) updateSyncLegacy(state, dt, hdpe);
+    else if (!state.complete && L.exitRequires && L.exitRequires.every((id) => state.flags[id])) {
+      state.complete = true;
+      state.exitOpen = true;
+      say(state, L.exitMsg || 'Cửa thoát đã mở!', { color: '#9be564', ttl: 6 });
+      emit(state, 'door');
+      emit(state, 'complete');
+    }
+
+    // 6) Chiến thắng: cả hai vào khu cửa thoát
+    if (state.exitOpen && state.players.every((p) => !p.dead && overlaps(p, L.exitZone))) {
+      state.won = true;
+      state.wonTime = state.time;
+      emit(state, 'win');
+    }
+
+    // 7) Dọn thông báo hết hạn
+    state.messages = state.messages.filter((m) => state.time - m.time < m.ttl);
+    for (const b of state.beams) { b.hdpeHit = Math.max(0, b.hdpeHit - dt); b.petPass = Math.max(0, b.petPass - dt); }
+    return state;
+  }
+
+  // ---- Thử thách cuối map PET–HDPE: tấm cảm biến + cầu ánh sáng + máy ép + đồng bộ
+  function updatePadLegacy(state, pet, hdpe) {
+    const L = state.level;
     // 1) Tấm cảm biến: chỉ bật khi PET (trong suốt, ánh sáng vẫn tới cảm biến) đứng trên đó
     const onPad = (p) => !p.dead && p.onGround &&
       overlapX(p, L.pad) >= p.w * 0.5 && Math.abs(p.y + p.h - (L.pad.y + L.pad.h)) < 8;
@@ -432,26 +641,10 @@
       say(state, 'HDPE đục che mất ánh sáng tới cảm biến — cần PET!', { throttle: 4, key: 'hdpepad', color: '#ffd166' });
     }
     state.bridgeOn = state.padActive || state.complete;
+  }
 
-    // 2) Máy móc
-    updateStampers(state, dt);
-    updatePress(state, dt);
-
-    // 3) Nhân vật
-    updatePlayer(state, pet, inputs.p1, dt);
-    updatePlayer(state, hdpe, inputs.p2, dt);
-    for (const p of state.players) p.bracing = false;
-    for (const s of state.stampers) if (s.blocked && s.blocker) s.blocker.bracing = true;
-    if (state.press.blocked && state.press.blocker) state.press.blocker.bracing = true;
-
-    // 4) Cửa vào phòng phối hợp
-    if (!state.gateOpen && L.gate.requires.every((id) => state.items[id])) {
-      state.gateOpen = true;
-      say(state, 'Đủ Vật phẩm A và B — cửa phòng phối hợp đã mở!', { color: '#9be564', ttl: 5 });
-      emit(state, 'door');
-    }
-
-    // 5) Đồng bộ: PET giữ tín hiệu + HDPE chặn máy ép
+  function updateSyncLegacy(state, dt, hdpe) {
+    // Đồng bộ: PET giữ tín hiệu + HDPE chặn máy ép
     if (!state.complete) {
       const held = state.padActive && state.press.blocked && state.press.blocker === hdpe;
       if (held) state.sync += dt;
@@ -465,18 +658,6 @@
         emit(state, 'complete');
       }
     }
-
-    // 6) Chiến thắng: cả hai vào khu cửa thoát
-    if (state.exitOpen && state.players.every((p) => !p.dead && overlaps(p, L.exitZone))) {
-      state.won = true;
-      state.wonTime = state.time;
-      emit(state, 'win');
-    }
-
-    // 7) Dọn thông báo hết hạn
-    state.messages = state.messages.filter((m) => state.time - m.time < m.ttl);
-    for (const b of state.beams) { b.hdpeHit = Math.max(0, b.hdpeHit - dt); b.petPass = Math.max(0, b.petPass - dt); }
-    return state;
   }
 
   // Khu hiện tại (theo trung điểm hai nhân vật) — dùng cho HUD
@@ -501,6 +682,7 @@
 
   // Danh sách mục tiêu cho HUD
   function objectives(state) {
+    if (state.level.objectives) return state.level.objectives(state);
     return [
       { text: 'PET lấy Vật phẩm A (Phòng A)', done: !!state.items.A },
       { text: 'HDPE lấy Vật phẩm B (Phòng B)', done: !!state.items.B },
@@ -513,7 +695,7 @@
   PE.Engine = {
     createGame, update, currentZone, activeSign, objectives,
     // xuất ra cho test
-    _internal: { overlaps, overlapX, tileAt, tileSolidFor, kill, respawn },
+    _internal: { overlaps, overlapX, tileAt, tileSolidFor, liquidRule, kill, respawn, canStand, updateOrbs, orbHits },
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = PE.Engine;
 })(typeof window !== 'undefined' ? window : globalThis);

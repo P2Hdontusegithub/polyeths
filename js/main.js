@@ -12,10 +12,68 @@
   const $ = (id) => document.getElementById(id);
   const ui = {
     hud: $('hud'), zone: $('hud-zone'), time: $('hud-time'), d1: $('hud-d1'), d2: $('hud-d2'),
+    t1: $('hud-t1'), t2: $('hud-t2'),
     objectives: $('hud-objectives'), messages: $('hud-messages'), sign: $('hud-sign'),
-    menu: $('menu'), win: $('win'), winStats: $('win-stats'),
+    menu: $('menu'), menuSubtitle: $('menu-subtitle'), mapSelect: $('map-select'), help: $('help-content'),
+    win: $('win'), winStats: $('win-stats'), winTitle: $('win-title'), winSubtitle: $('win-subtitle'), winText: $('win-text'),
     btnStart: $('btn-start'), btnResume: $('btn-resume'), btnRestart: $('btn-restart'), btnAgain: $('btn-again'),
+    btnNext: $('btn-next'), btnMenu: $('btn-menu'),
   };
+  const MAPS = PE.MAPS;
+
+  // ---------------------------------------------------------------- map progression
+  // Thắng map i thì mở khoá map i+1. Thêm ?unlock vào URL để mở hết (thử nghiệm).
+  const STORE_KEY = 'polyeths.unlocked';
+  function loadUnlocked() {
+    if (/[?&]unlock\b/.test(location.search)) return MAPS.length - 1;
+    try { return Math.max(0, Math.min(MAPS.length - 1, parseInt(localStorage.getItem(STORE_KEY), 10) || 0)); }
+    catch (e) { return 0; }
+  }
+  let unlocked = loadUnlocked();
+  let mapIndex = unlocked;
+  function saveUnlocked(i) {
+    if (i <= unlocked) return;
+    unlocked = Math.min(MAPS.length - 1, i);
+    try { localStorage.setItem(STORE_KEY, String(unlocked)); } catch (e) { /* bỏ qua */ }
+  }
+
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  function helpHTML(m) {
+    const cards = m.cards.map((c, i) => {
+      const cu = PE.CHAR_UI[c.kind];
+      return `<div class="card char" style="--c:${cu.color}"><h3>P${i + 1} — ${c.kind} ${cu.symbol}</h3>` +
+        `<p class="keys">${c.keys}</p><ul>${c.bullets.map((b) => `<li>${b}</li>`).join('')}</ul></div>`;
+    }).join('');
+    return `<div class="cols">${cards}</div>` +
+      `<div class="card"><h3>Mục tiêu</h3><ol>${m.goals.map((g) => `<li>${g}</li>`).join('')}</ol>` +
+      `<p class="small">Hỏng thì hồi sinh ở đèn checkpoint gần nhất (đèn xanh). Hai nhân vật không thể tách nhau quá xa. ` +
+      `Đứng cạnh biển <b>!</b> để đọc gợi ý.</p></div>` +
+      `<details class="card"><summary>Lưu ý khoa học</summary><ul class="small">` +
+      `${m.science.map((x) => `<li>${x}</li>`).join('')}</ul></details>`;
+  }
+
+  function renderMenu() {
+    const m = MAPS[mapIndex];
+    ui.menuSubtitle.textContent = `${m.subtitle} — game đi cảnh giải đố hợp tác 2 người`;
+    ui.mapSelect.innerHTML = MAPS.map((mm, i) => {
+      const locked = i > unlocked;
+      return `<button data-map="${i}" class="${i === mapIndex ? 'active' : ''}" ${locked ? 'disabled' : ''}>` +
+        `${locked ? '🔒 ' : ''}${i + 1} · ${esc(mm.title)}<small>${locked ? 'Thắng map trước để mở' : esc(mm.subtitle.replace(/^Map \d+ — /, ''))}</small></button>`;
+    }).join('');
+    ui.help.innerHTML = helpHTML(m);
+  }
+
+  function selectMap(i) {
+    if (i < 0 || i >= MAPS.length || i > unlocked || mode !== 'menu') return;
+    mapIndex = i;
+    newGame();
+    renderMenu();
+  }
+  ui.mapSelect.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-map]');
+    if (b) selectMap(+b.dataset.map);
+  });
 
   // ---------------------------------------------------------------- input
   const down = new Set();
@@ -38,7 +96,15 @@
   let lastSign = null;
 
   function newGame() {
-    state = Engine.createGame(PE.buildLevel(CFG.TILE), CFG);
+    state = Engine.createGame(MAPS[mapIndex].build(CFG.TILE), CFG);
+    document.title = `The Polyeths — ${MAPS[mapIndex].title}`;
+    const tag = (el, p) => {
+      const cu = PE.CHAR_UI[p.kind];
+      el.textContent = `${p.slot.toUpperCase()} ${p.kind}`;
+      el.style.background = cu.color; el.style.color = cu.ink;
+    };
+    tag(ui.t1, state.players[0]);
+    tag(ui.t2, state.players[1]);
     camera = Render.createCamera(CFG);
     lastMsgKey = lastObjKey = '';
     lastSign = null;
@@ -53,10 +119,17 @@
     ui.btnStart.classList.toggle('hidden', m !== 'menu');
     ui.btnResume.classList.toggle('hidden', m !== 'paused');
     ui.btnRestart.classList.toggle('hidden', m !== 'paused');
+    ui.mapSelect.classList.toggle('hidden', m !== 'menu');
+    if (m === 'menu' || m === 'paused') renderMenu();
     down.clear();
   }
 
   function start() { Audio.unlock(); newGame(); setMode('playing'); }
+  function nextMap() {
+    if (mapIndex < MAPS.length - 1) { mapIndex++; start(); }
+    else toMenu();
+  }
+  function toMenu() { newGame(); setMode('menu'); }
   function togglePause() {
     if (mode === 'playing') setMode('paused');
     else if (mode === 'paused') setMode('playing');
@@ -70,11 +143,18 @@
     switch (e.code) {
       case 'Enter':
       case 'NumpadEnter':
-        if (mode === 'menu' || mode === 'won') start();
+        if (mode === 'menu') start();
+        else if (mode === 'won') nextMap();
         else if (mode === 'paused') togglePause();
         return;
-      case 'KeyP':
+      case 'Digit1': case 'Digit2': case 'Digit3':
+      case 'Numpad1': case 'Numpad2': case 'Numpad3':
+        if (mode === 'menu') selectMap(+e.code.slice(-1) - 1);
+        return;
       case 'Escape':
+        if (mode === 'won') { toMenu(); return; }
+        togglePause(); return;
+      case 'KeyP':
         togglePause(); return;
       case 'KeyH':
         if (mode === 'playing' || mode === 'paused') togglePause();
@@ -92,6 +172,8 @@
 
   ui.btnStart.addEventListener('click', start);
   ui.btnAgain.addEventListener('click', start);
+  ui.btnNext.addEventListener('click', nextMap);
+  ui.btnMenu.addEventListener('click', toMenu);
   ui.btnRestart.addEventListener('click', start);
   ui.btnResume.addEventListener('click', togglePause);
 
@@ -100,8 +182,6 @@
     const m = Math.floor(t / 60), s = Math.floor(t % 60);
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
-  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-
   function updateHUD() {
     const [pet, hdpe] = state.players;
     const mid = (pet.x + hdpe.x) / 2;
@@ -131,10 +211,18 @@
   }
 
   function showWin() {
-    const [pet, hdpe] = state.players;
+    const [a, b] = state.players;
+    const m = MAPS[mapIndex];
+    const last = mapIndex === MAPS.length - 1;
+    saveUnlocked(mapIndex + 1);
+    ui.winTitle.textContent = last ? 'HOÀN THÀNH CẢ 3 MAP!' : `HOÀN THÀNH MAP ${mapIndex + 1}!`;
+    ui.winSubtitle.textContent = `${a.kind} và ${b.kind} đã cùng nhau thoát khỏi nhà máy.`;
+    ui.winText.textContent = m.winText;
     ui.winStats.innerHTML =
       `Thời gian: <b>${fmtTime(state.wonTime)}</b><br>` +
-      `PET hỏng: <b>${pet.deaths}</b> lần · HDPE hỏng: <b>${hdpe.deaths}</b> lần`;
+      `${a.kind} hỏng: <b>${a.deaths}</b> lần · ${b.kind} hỏng: <b>${b.deaths}</b> lần`;
+    ui.btnNext.textContent = last ? 'Về menu (Enter)' : `Map tiếp theo: ${MAPS[mapIndex + 1].title} (Enter)`;
+    ui.btnMenu.classList.toggle('hidden', last);
     setMode('won');
   }
 
@@ -169,7 +257,9 @@
 
   // Cho phép kiểm tra / gỡ lỗi từ console: window.__polyeths.state
   window.__polyeths = {
-    Engine, Render, CFG, start, setMode, keys: down,
+    Engine, Render, CFG, start, setMode, keys: down, selectMap,
+    get mapIndex() { return mapIndex; },
+    get unlocked() { return unlocked; },
     get mode() { return mode; },
     get camera() { return camera; },
     // Gỡ lỗi: chạy n bước mô phỏng ngay lập tức rồi vẽ lại (camera bám tức thì)

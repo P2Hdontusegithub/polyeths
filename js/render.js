@@ -19,12 +19,26 @@
     naohDeep: '#1f8c4a',
     oxid: '#b45cff',
     oxidDeep: '#5d2394',
+    hot: '#ff6a2b',
+    elec: '#ffe95a',
+    orb: '#c6ff3d',
+    foam: '#f4f6ef',
     beam: '#7fe7ff',
     beamHit: '#ff5d5d',
     hazard: '#ffcc33',
     text: '#e8edf5',
     good: '#9be564',
     bad: '#ff6b6b',
+  };
+
+  // Màu bề mặt / lòng bể theo ký hiệu ô
+  const LIQUID_COLORS = {
+    N: ['#4cd97b', '#1f8c4a'],
+    X: ['#b45cff', '#5d2394'],
+    A: ['#e9e24a', '#857f12'],
+    K: ['#4aa3ff', '#1c4c94'],
+    S: ['#ff8a3d', '#8f3c0c'],
+    W: ['#3f8ff0', '#10306a'],
   };
 
   function createCamera(cfg) {
@@ -86,8 +100,9 @@
   // ---------------------------------------------------------------- background
   function drawBackground(ctx, state, cam) {
     const cfg = state.cfg;
+    const theme = state.level.theme || {};
     const g = ctx.createLinearGradient(0, 0, 0, cfg.VIEW_H);
-    g.addColorStop(0, COLORS.bgTop); g.addColorStop(1, COLORS.bgBottom);
+    g.addColorStop(0, theme.bgTop || COLORS.bgTop); g.addColorStop(1, theme.bgBottom || COLORS.bgBottom);
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, cfg.VIEW_W, cfg.VIEW_H);
     // ống dẫn mờ phía xa (parallax)
@@ -127,10 +142,43 @@
           ctx.fillRect(x, y, T, 5);
           ctx.fillStyle = '#556078';
           for (let i = 2; i < T; i += 6) ctx.fillRect(x + i, y + 5, 2, 4);
-        } else if (tile === 'N' || tile === 'X') {
+        } else if (tile === 'H') {
+          // sàn nóng: khối kim loại đỏ rực, mặt trên phát sáng
+          ctx.fillStyle = '#4a2418';
+          ctx.fillRect(x, y, T, T);
+          const glow = 0.65 + Math.sin(t * 5 + c * 0.9) * 0.2;
+          ctx.fillStyle = `rgba(255,106,43,${glow})`;
+          ctx.fillRect(x, y, T, 6);
+          ctx.fillStyle = 'rgba(255,200,80,0.7)';
+          ctx.fillRect(x + 3, y + 2, T - 6, 2);
+          // hơi nóng bốc lên
+          ctx.save();
+          ctx.globalAlpha = 0.18;
+          ctx.strokeStyle = COLORS.hot; ctx.lineWidth = 2;
+          const k = (t * 0.7 + c * 0.31) % 1;
+          ctx.beginPath();
+          ctx.moveTo(x + 10, y - k * 40);
+          ctx.quadraticCurveTo(x + 16, y - k * 40 - 8, x + 10, y - k * 40 - 16);
+          ctx.stroke();
+          ctx.restore();
+        } else if (tile === 'E') {
+          // sàn điện giả lập: tấm kim loại sẫm, vạch vàng, tia lửa điện chớp tắt
+          ctx.fillStyle = '#23262e';
+          ctx.fillRect(x, y, T, T);
+          stripes(ctx, x, y, T, 5, '#2b2b2b', COLORS.elec, 4);
+          const flick = Math.sin(t * 23 + c * 7.3) > 0.55;
+          if (flick) {
+            ctx.strokeStyle = 'rgba(160,230,255,0.9)'; ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(x + 4, y - 1); ctx.lineTo(x + 11, y - 7); ctx.lineTo(x + 16, y - 2);
+            ctx.lineTo(x + 23, y - 9); ctx.lineTo(x + 28, y - 1);
+            ctx.stroke();
+          }
+          ctx.fillStyle = '#14161b';
+          ctx.fillRect(x, y + T - 2, T, 2);
+        } else if (LIQUID_COLORS[tile]) {
           const top = r > 0 && L.grid[r - 1][c] !== tile;
-          const deep = tile === 'N' ? COLORS.naohDeep : COLORS.oxidDeep;
-          const surf = tile === 'N' ? COLORS.naoh : COLORS.oxid;
+          const [surf, deep] = LIQUID_COLORS[tile];
           ctx.fillStyle = deep;
           ctx.fillRect(x, y, T, T);
           if (top) {
@@ -150,27 +198,28 @@
         }
       }
     }
-    // nhãn bể
+    // nhãn bể (mỗi dải bề mặt bể một nhãn)
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    const row = L.grid[L.FLOOR];
-    let c = 0;
-    while (c < L.W) {
-      const t0 = row[c];
-      if (t0 === 'N' || t0 === 'X') {
-        let e = c; while (e < L.W && row[e] === t0) e++;
-        const cx = ((c + e) / 2) * T;
-        const y = L.FLOOR * T - 50;
-        const label = t0 === 'N' ? 'NaOH' : 'OXY HOÁ';
-        ctx.fillStyle = t0 === 'N' ? COLORS.naohDeep : COLORS.oxidDeep;
-        roundRect(ctx, cx - 34, y - 12, 68, 18, 4); ctx.fill();
-        ctx.fillStyle = '#fff';
-        ctx.fillText(label, cx, y + 2);
-        // cọc biển
-        ctx.fillStyle = '#556078';
-        ctx.fillRect(cx - 1, y + 6, 2, 0);
-        c = e;
-      } else c++;
+    const LQ = state.cfg.LIQUIDS;
+    for (let r = 1; r < L.H; r++) {
+      const row = L.grid[r];
+      let c = 0;
+      while (c < L.W) {
+        const t0 = row[c];
+        if (LQ[t0] && L.grid[r - 1][c] !== t0) {
+          let e = c; while (e < L.W && row[e] === t0) e++;
+          const cx = ((c + e) / 2) * T;
+          const y = r * T - 50;
+          const label = LQ[t0].label;
+          const bw = Math.max(68, label.length * 8 + 16);
+          ctx.fillStyle = LIQUID_COLORS[t0] ? LIQUID_COLORS[t0][1] : '#333';
+          roundRect(ctx, cx - bw / 2, y - 12, bw, 18, 4); ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.fillText(label, cx, y + 2);
+          c = e;
+        } else c++;
+      }
     }
   }
 
@@ -183,11 +232,23 @@
     ctx.fillStyle = 'rgba(200,215,240,0.12)';
     for (const z of L.zones) ctx.fillText(z.name.toUpperCase(), z.x0 + 40, L.FLOOR * T - 130);
     ctx.font = 'bold 16px system-ui, sans-serif';
-    ctx.fillStyle = 'rgba(127,231,255,0.25)';
-    ctx.fillText('PHÒNG A — CẢM BIẾN ÁNH SÁNG', 73 * T, 2 * T - 6);
-    ctx.fillStyle = 'rgba(255,204,51,0.25)';
-    ctx.fillText('PHÒNG B — VA ĐẬP', 99 * T, 2 * T - 6);
+    const labels = L.labels || [
+      { x: 73 * T, y: 2 * T - 6, text: 'PHÒNG A — CẢM BIẾN ÁNH SÁNG', color: 'rgba(127,231,255,0.25)' },
+      { x: 99 * T, y: 2 * T - 6, text: 'PHÒNG B — VA ĐẬP', color: 'rgba(255,204,51,0.25)' },
+    ];
+    for (const lb of labels) { ctx.fillStyle = lb.color; ctx.fillText(lb.text, lb.x, lb.y); }
     ctx.restore();
+
+    // lòng ống thấp (map PP–LDPE)
+    for (const pp of L.pipes || []) {
+      ctx.fillStyle = '#16261d';
+      ctx.fillRect(pp.x, pp.y, pp.w, pp.h);
+      ctx.fillStyle = 'rgba(143,227,155,0.35)';
+      ctx.fillRect(pp.x, pp.y, pp.w, 3);
+      ctx.fillRect(pp.x, pp.y + pp.h - 3, pp.w, 3);
+      ctx.fillStyle = 'rgba(143,227,155,0.15)';
+      for (let x = pp.x + 24; x < pp.x + pp.w; x += 64) ctx.fillRect(x, pp.y, 6, pp.h);
+    }
 
     // biển hướng dẫn
     const active = PE.Engine.activeSign(state);
@@ -245,7 +306,8 @@
       const bob = Math.sin(t * 3 + it.x) * 3;
       const cx = it.x + it.w / 2, cy = it.y + it.h / 2 + bob;
       ctx.save();
-      ctx.fillStyle = it.id === 'A' ? 'rgba(127,231,255,0.25)' : 'rgba(255,204,51,0.25)';
+      const ui = PE.CHAR_UI && PE.CHAR_UI[it.owner];
+      ctx.fillStyle = ui ? ui.color + '44' : it.id === 'A' ? 'rgba(127,231,255,0.25)' : 'rgba(255,204,51,0.25)';
       ctx.beginPath(); ctx.arc(cx, cy, 18, 0, Math.PI * 2); ctx.fill();
       if (it.id === 'A') {
         // thấu kính
@@ -301,6 +363,7 @@
     for (const s of state.stampers) drawCrusher(ctx, s);
     // máy ép (vỏ + khối)
     const pr = state.press;
+    if (!pr) return;
     ctx.fillStyle = '#3a2f1f';
     ctx.fillRect(pr.x - 6, pr.top - 6, pr.w + 12, 6);
     drawCrusher(ctx, pr, 'MÁY ÉP');
@@ -341,8 +404,138 @@
     }
   }
 
+  // ---------------------------------------------------------------- map 2 & 3: công tắc, chốt, cửa, cầu, khối cầu, bè
+  function drawOrbs(ctx, state, t) {
+    for (const o of state.orbs) {
+      if (o.type === 'drip') {
+        // vòi nhỏ giọt ở đầu lỗ
+        ctx.fillStyle = '#556078';
+        ctx.fillRect(o.x - 8, o.y0 - 10, 16, 6);
+        ctx.fillStyle = '#7d8aa3';
+        ctx.fillRect(o.x - 3, o.y0 - 5, 6, 4);
+        // vũng nhỏ báo trước chỗ rơi
+        ctx.fillStyle = 'rgba(198,255,61,0.25)';
+        ctx.fillRect(o.x - 12, o.y1 + o.r - 2, 24, 2);
+      }
+      if (!o.active) continue;
+      ctx.save();
+      ctx.fillStyle = 'rgba(198,255,61,0.22)';
+      ctx.beginPath(); ctx.arc(o.cx, o.cy, o.r + 5, 0, Math.PI * 2); ctx.fill();
+      const g = ctx.createRadialGradient(o.cx - 3, o.cy - 3, 1, o.cx, o.cy, o.r);
+      g.addColorStop(0, '#f4ffcf'); g.addColorStop(1, '#6fae12');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(o.cx, o.cy, o.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#2f4a05'; ctx.lineWidth = 1.5; ctx.stroke();
+      if (o.type === 'roll') {
+        const a = -o.cx / o.r;
+        ctx.strokeStyle = 'rgba(47,74,5,0.8)';
+        ctx.beginPath(); ctx.moveTo(o.cx, o.cy); ctx.lineTo(o.cx + Math.cos(a) * o.r, o.cy + Math.sin(a) * o.r); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawFloats(ctx, state, t) {
+    for (const f of state.floats) {
+      const bob = Math.sin(t * 2.4 + f.home * 0.01) * 1.2;
+      ctx.fillStyle = COLORS.foam;
+      roundRect(ctx, f.x, f.y + bob, f.w, f.h, 3); ctx.fill();
+      ctx.strokeStyle = '#b8bcb0'; ctx.lineWidth = 1.5;
+      roundRect(ctx, f.x, f.y + bob, f.w, f.h, 3); ctx.stroke();
+      ctx.fillStyle = '#d4d8cc';
+      for (let i = 6; i < f.w - 4; i += 9) {
+        ctx.beginPath(); ctx.arc(f.x + i, f.y + bob + 4 + (i % 2) * 3, 1.6, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#7a7f73';
+      ctx.font = 'bold 8px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('EPS', f.x + f.w / 2, f.y + bob + f.h - 2);
+    }
+  }
+
+  function drawTrigger(ctx, state, tr, t) {
+    const on = !!state.flags[tr.id];
+    const cx = tr.x + tr.w / 2, by = tr.y + tr.h;
+    ctx.save();
+    if (tr.kind === 'latch') {
+      // cần gạt: đế + tay gạt nghiêng trái (đóng) / phải (mở)
+      ctx.fillStyle = '#3d4a61';
+      ctx.fillRect(cx - 12, by - 8, 24, 8);
+      const ang = on ? 0.7 : -0.7;
+      ctx.strokeStyle = on ? COLORS.good : '#c9a227'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(cx, by - 6); ctx.lineTo(cx + Math.sin(ang) * 24, by - 6 - Math.cos(ang) * 24); ctx.stroke();
+      ctx.fillStyle = on ? COLORS.good : COLORS.bad;
+      ctx.beginPath(); ctx.arc(cx + Math.sin(ang) * 24, by - 6 - Math.cos(ang) * 24, 5, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // công tắc: hộp trên cột, nút đỏ → xanh
+      ctx.fillStyle = '#556078';
+      ctx.fillRect(cx - 2, by - 22, 4, 22);
+      ctx.fillStyle = '#2b3445';
+      roundRect(ctx, cx - 12, by - 40, 24, 20, 4); ctx.fill();
+      ctx.fillStyle = on ? COLORS.good : COLORS.bad;
+      ctx.beginPath(); ctx.arc(cx, by - 30, 6 + (on ? 0 : Math.sin(t * 6) * 1), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(tr.label || '', cx, tr.y - 6);
+    ctx.restore();
+  }
+
+  function drawBridgeRect(ctx, b, on, t, color) {
+    if (on) {
+      ctx.fillStyle = '#7d8aa3';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.fillStyle = '#5d6880';
+      for (let x = b.x + 4; x < b.x + b.w; x += 16) ctx.fillRect(x, b.y + 2, 8, b.h - 4);
+      ctx.fillStyle = color;
+      ctx.fillRect(b.x, b.y, b.w, 3);
+    } else {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(200,215,240,0.35)';
+      ctx.setLineDash([8, 8]);
+      ctx.strokeRect(b.x + 1, b.y, b.w - 2, b.h);
+      ctx.restore();
+    }
+  }
+
+  function drawFinaleGeneric(ctx, state, t) {
+    const L = state.level;
+    for (const b of L.bridges || []) drawBridgeRect(ctx, b, !!state.flags[b.when], t, COLORS.good);
+    for (const d of L.doors || []) {
+      const open = !!state.flags[d.opensWhen];
+      if (open) {
+        ctx.fillStyle = 'rgba(155,229,100,0.12)';
+        ctx.fillRect(d.x, d.y, d.w, d.h);
+      } else {
+        stripes(ctx, d.x, d.y, d.w, d.h, '#3a2f1f', '#c9a227', 8);
+        ctx.strokeStyle = '#111'; ctx.lineWidth = 2;
+        ctx.strokeRect(d.x + 1, d.y + 1, d.w - 2, d.h - 2);
+      }
+      if (d.label) {
+        ctx.fillStyle = open ? COLORS.good : '#fff';
+        ctx.font = 'bold 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(d.label, d.x + d.w / 2, d.y - 6);
+      }
+    }
+    for (const tr of L.triggers || []) drawTrigger(ctx, state, tr, t);
+    if (L.gate) drawDoor(ctx, L.gate, state.gateOpen, null, [
+      { label: 'A', on: !!state.items.A }, { label: 'B', on: !!state.items.B },
+    ]);
+    if (L.exitDoor) drawDoor(ctx, L.exitDoor, state.exitOpen, null, [{ label: '⇄', on: state.complete }]);
+    const z = L.exitZone;
+    ctx.fillStyle = state.exitOpen ? 'rgba(155,229,100,0.12)' : 'rgba(255,255,255,0.03)';
+    ctx.fillRect(z.x, z.y, z.w, z.h);
+    ctx.fillStyle = state.exitOpen ? COLORS.good : '#667';
+    ctx.font = 'bold 26px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('EXIT', z.x + z.w / 2, z.y + 50);
+  }
+
   function drawFinale(ctx, state, t) {
     const L = state.level;
+    if (!L.pad) { drawFinaleGeneric(ctx, state, t); return; }
     // ánh sáng chiếu xuống tấm cảm biến
     const pad = L.pad;
     ctx.save();
@@ -434,9 +627,69 @@
     const isPET = p.kind === 'PET';
     const x = p.x, y = p.y, w = p.w, h = p.h;
     const squash = p.bracing ? 3 : 0;
+    const ui = (PE.CHAR_UI && PE.CHAR_UI[p.kind]) || { symbol: '#' + p.def.code, color: p.def.color, ink: '#222' };
     ctx.save();
     // thân chai
-    if (isPET) {
+    if (p.kind === 'PP') {
+      // hộp đựng thực phẩm chịu nhiệt: thân hình thang, nắp vàng
+      ctx.fillStyle = p.def.color;
+      ctx.beginPath();
+      ctx.moveTo(x + 1, y + 7); ctx.lineTo(x + w - 1, y + 7);
+      ctx.lineTo(x + w - 4, y + h); ctx.lineTo(x + 4, y + h);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#c9a24a'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#f2b51f';
+      roundRect(ctx, x - 1, y + 2, w + 2, 6, 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.fillRect(x + 5, y + 11, 3, h - 16);
+      if (p.heat > 0.05) {
+        ctx.fillStyle = `rgba(255,106,43,${Math.min(0.5, p.heat / state.cfg.HEAT.max * 0.5)})`;
+        ctx.fillRect(x + 2, y + h - 10, w - 4, 10);
+      }
+    } else if (p.kind === 'LDPE') {
+      // túi nilon mềm: thân bo tròn, hai quai; khi uốn mình thì dẹt lại
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = p.def.color;
+      const top = p.crouch ? y + 2 : y + 9;
+      roundRect(ctx, x, top, w, y + h - top, p.crouch ? 8 : 10); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#5fbf6d'; ctx.lineWidth = 1.5;
+      roundRect(ctx, x, top, w, y + h - top, p.crouch ? 8 : 10); ctx.stroke();
+      if (!p.crouch) {
+        ctx.beginPath();
+        ctx.arc(x + 7, y + 9, 5, Math.PI, 0); ctx.moveTo(x + w - 2, y + 9);
+        ctx.arc(x + w - 7, y + 9, 5, 0, Math.PI, true);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath(); ctx.moveTo(x + 6, top + 6); ctx.quadraticCurveTo(x + 3, (top + y + h) / 2, x + 7, y + h - 4); ctx.stroke();
+    } else if (p.kind === 'PVC') {
+      // đoạn ống nhựa xám có các vòng khớp nối
+      ctx.fillStyle = p.def.color;
+      roundRect(ctx, x, y + 4, w, h - 4, 4); ctx.fill();
+      ctx.fillStyle = '#7f93a8';
+      ctx.fillRect(x - 2, y + 4, w + 4, 5);
+      ctx.fillRect(x - 2, y + h - 6, w + 4, 5);
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.fillRect(x + 4, y + 10, 3, h - 18);
+      // tia điện nhỏ khi đứng trên sàn điện
+      const T = state.level.T;
+      const under = PE.Engine._internal.tileAt(state, Math.floor((x + w / 2) / T), Math.floor((y + h + 1) / T));
+      if (p.onGround && under === 'E' && Math.sin(t * 30) > 0) {
+        ctx.strokeStyle = 'rgba(160,230,255,0.9)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x - 3, y + h - 2); ctx.lineTo(x - 7, y + h - 10); ctx.lineTo(x - 3, y + h - 14); ctx.stroke();
+      }
+    } else if (p.kind === 'PS') {
+      // khối xốp EPS trắng, lấm tấm hạt
+      ctx.fillStyle = p.def.color;
+      roundRect(ctx, x, y + 3, w, h - 3, 6); ctx.fill();
+      ctx.strokeStyle = '#c7c9bd'; ctx.lineWidth = 1.5;
+      roundRect(ctx, x, y + 3, w, h - 3, 6); ctx.stroke();
+      ctx.fillStyle = '#d9dbd0';
+      for (let i = 0; i < 9; i++) {
+        ctx.beginPath(); ctx.arc(x + 4 + ((i * 7) % (w - 6)), y + 8 + ((i * 11) % (h - 12)), 1.7, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (isPET) {
       ctx.globalAlpha = 0.55;
       ctx.fillStyle = p.def.color;
       roundRect(ctx, x, y + 8 + squash, w, h - 8 - squash, 7); ctx.fill();
@@ -467,18 +720,19 @@
     }
     // mắt
     const ex = x + w / 2 + p.facing * 4;
+    const ey = p.crouch ? y + 6 : y + 15 + squash;
     ctx.fillStyle = '#10151f';
-    ctx.fillRect(ex - 5, y + 15 + squash, 3, 5);
-    ctx.fillRect(ex + 2, y + 15 + squash, 3, 5);
+    ctx.fillRect(ex - 5, ey, 3, 5);
+    ctx.fillRect(ex + 2, ey, 3, 5);
     // mã tái chế
-    ctx.fillStyle = isPET ? '#0b4a7a' : '#7a3a0b';
+    ctx.fillStyle = p.kind === 'PET' ? '#0b4a7a' : p.kind === 'HDPE' ? '#7a3a0b' : ui.ink;
     ctx.font = 'bold 9px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(isPET ? '♳1' : '♴2', x + w / 2, y + h - 5);
+    if (!p.crouch) ctx.fillText(ui.symbol, x + w / 2, y + h - 5);
     ctx.restore();
 
     // tên & P1/P2
-    ctx.fillStyle = isPET ? '#7fd6ff' : '#ffb27a';
+    ctx.fillStyle = p.kind === 'PET' ? '#7fd6ff' : p.kind === 'HDPE' ? '#ffb27a' : ui.color;
     ctx.font = 'bold 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(`${p.slot.toUpperCase()} ${p.kind}`, x + w / 2, y - 6);
@@ -493,6 +747,20 @@
       if (p.naoh.inside && Math.abs(p.vx) < state.cfg.NAOH.stillSpeed * 2) {
         ctx.fillStyle = COLORS.bad;
         ctx.fillText('CHẠY TIẾP!', x + w / 2, y - 28);
+      }
+    }
+    // thanh nhiệt (PP trên sàn nóng)
+    if (p.heat > 0.01) {
+      const k = Math.min(1, p.heat / state.cfg.HEAT.max);
+      const by = p.naoh.exposure > 0.01 ? y - 30 : y - 22;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillRect(x - 6, by, w + 12, 6);
+      ctx.fillStyle = k > 0.7 ? COLORS.bad : COLORS.hot;
+      ctx.fillRect(x - 6, by, (w + 12) * k, 6);
+      if (k > 0.6) {
+        ctx.fillStyle = COLORS.bad;
+        ctx.font = 'bold 11px system-ui, sans-serif';
+        ctx.fillText('NÓNG!', x + w / 2, by - 4);
       }
     }
     if (p.beamBlocked > 0) {
@@ -521,7 +789,9 @@
     drawTiles(ctx, state, cam, t);
     drawBeams(ctx, state, t);
     drawFinale(ctx, state, t);
+    drawFloats(ctx, state, t);
     drawItems(ctx, state, t);
+    drawOrbs(ctx, state, t);
     for (const p of state.players) drawPlayer(ctx, state, p, t);
     drawMachines(ctx, state);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
