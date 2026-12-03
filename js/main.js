@@ -37,6 +37,17 @@
     try { localStorage.setItem(STORE_KEY, String(unlocked)); } catch (e) { /* bỏ qua */ }
   }
 
+  // Màn 2 (Chakra Quiz) nằm sau Map 3: mở khoá khi thắng Map 3. Trong menu nó là mục cuối (chỉ số QUIZ).
+  const QUIZ = MAPS.length;
+  const QUIZ_KEY = 'polyeths.quiz';
+  let quizUnlocked = /[?&]unlock\b/.test(location.search);
+  try { quizUnlocked = quizUnlocked || localStorage.getItem(QUIZ_KEY) === '1'; } catch (e) { /* bỏ qua */ }
+  function unlockQuiz() {
+    quizUnlocked = true;
+    try { localStorage.setItem(QUIZ_KEY, '1'); } catch (e) { /* bỏ qua */ }
+  }
+  const isQuiz = () => mapIndex === QUIZ;
+
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
   function helpHTML(m) {
@@ -53,19 +64,51 @@
       `${m.science.map((x) => `<li>${x}</li>`).join('')}</ul></details>`;
   }
 
+  function quizHelpHTML() {
+    const Q = CFG.QUIZ;
+    const kb = (slot) => Q.keys[slot].map((k, i) => `<kbd>${k.replace(/^Digit/, '')}</kbd> ${'ABCD'[i]}`).join(' · ');
+    const card = (slot, i) => `<div class="card char" style="--c:${i ? '#ffb27a' : '#7fd6ff'}"><h3>P${i + 1} — ` +
+      `${Q.teams[slot].map((k) => `${k} ${PE.CHAR_UI[k].symbol}`).join(' · ')}</h3><p class="keys">${kb(slot)}</p></div>`;
+    return `<div class="cols">${card('p1', 0)}${card('p2', 1)}</div>` +
+      `<div class="card"><h3>Round 2 — tích luỹ Chakra</h3><ul>` +
+      `<li>Màn hình chia đôi, mỗi người một câu hỏi ngẫu nhiên riêng (bộ 40 câu về nhựa RIC 1–7, không lặp lại). Trả lời đồng thời, <b>không giới hạn thời gian</b>.</li>` +
+      `<li>Mỗi người bắt đầu với <b>${Q.start}</b> Chakra · đúng <b class="naoh">+${Q.correct}</b> · sai <b style="color:#ff6b6b">${Q.wrong}</b>.</li>` +
+      `<li>Chakra của <b>bất kỳ ai</b> xuống dưới 0 → <b>cả hai cùng thua</b> (GAME OVER).</li>` +
+      `<li>Ai đạt <b>${Q.target}</b> thì dừng nhận câu, chờ đồng đội. Cả hai đạt ${Q.target} → mở <b>Final Round</b>.</li></ul></div>` +
+      `<div class="card"><h3>Final Round — The Ultimate Challenge</h3><ul>` +
+      `<li>Cả hai cùng giải <b>một câu hỏi cực khó</b> về bản chất polymer trong <b>${Math.round(Q.finalTime / 60)} phút</b>.</li>` +
+      `<li>Phải chọn <b>cùng một đáp án</b> thì mới chốt — hãy bàn bạc! Đúng → <b>VICTORY</b>; sai hoặc hết giờ → GAME OVER.</li></ul></div>` +
+      `<details class="card"><summary>Lưu ý khoa học</summary><ul class="small">` +
+      `<li>Các khoảng nhiệt độ và khối lượng riêng trong câu hỏi là giá trị điển hình tham khảo, có thể thay đổi theo cấp nhựa và điều kiện đo.</li>` +
+      `<li>Mã RIC không tự nó chứng nhận an toàn thực phẩm hoặc bảo đảm sản phẩm được tái chế tại địa phương.</li></ul></details>`;
+  }
+
   function renderMenu() {
-    const m = MAPS[mapIndex];
-    ui.menuSubtitle.textContent = `${m.subtitle} — game đi cảnh giải đố hợp tác 2 người`;
+    if (isQuiz()) {
+      ui.menuSubtitle.textContent = 'Màn 2 — Chakra Quiz Battle: thử thách kiến thức nhựa RIC 1–7';
+    } else {
+      ui.menuSubtitle.textContent = `${MAPS[mapIndex].subtitle} — game đi cảnh giải đố hợp tác 2 người`;
+    }
     ui.mapSelect.innerHTML = MAPS.map((mm, i) => {
       const locked = i > unlocked;
       return `<button data-map="${i}" class="${i === mapIndex ? 'active' : ''}" ${locked ? 'disabled' : ''}>` +
         `${locked ? '🔒 ' : ''}${i + 1} · ${esc(mm.title)}<small>${locked ? 'Thắng map trước để mở' : esc(mm.subtitle.replace(/^Map \d+ — /, ''))}</small></button>`;
-    }).join('');
-    ui.help.innerHTML = helpHTML(m);
+    }).join('') +
+      `<button data-map="${QUIZ}" class="quiz-btn ${isQuiz() ? 'active' : ''}" ${quizUnlocked ? '' : 'disabled'}>` +
+      `${quizUnlocked ? '' : '🔒 '}${QUIZ + 1} · Màn 2: Chakra Quiz<small>${quizUnlocked ? 'Thử thách kiến thức' : 'Thắng Map 3 để mở'}</small></button>`;
+    ui.help.innerHTML = isQuiz() ? quizHelpHTML() : helpHTML(MAPS[mapIndex]);
   }
 
   function selectMap(i) {
-    if (i < 0 || i >= MAPS.length || i > unlocked || mode !== 'menu') return;
+    if (mode !== 'menu') return;
+    if (i === QUIZ) {
+      if (!quizUnlocked) return;
+      mapIndex = QUIZ;
+      quizCtl.reset();
+      renderMenu();
+      return;
+    }
+    if (i < 0 || i >= MAPS.length || i > unlocked) return;
     mapIndex = i;
     newGame();
     renderMenu();
@@ -90,12 +133,15 @@
   // ---------------------------------------------------------------- game state
   let state = null;
   let camera = null;
-  let mode = 'menu'; // 'menu' | 'playing' | 'paused' | 'won'
+  let mode = 'menu'; // 'menu' | 'playing' | 'paused' | 'won' | 'quiz'
+  let pausedFrom = 'playing'; // tạm dừng từ đi cảnh hay từ quiz
+  const quizCtl = PE.QuizUI.create({ onExit: () => toMenu() });
   let lastMsgKey = '';
   let lastObjKey = '';
   let lastSign = null;
 
   function newGame() {
+    if (isQuiz()) return;
     state = Engine.createGame(MAPS[mapIndex].build(CFG.TILE), CFG);
     document.title = `The Polyeths — ${MAPS[mapIndex].title}`;
     const tag = (el, p) => {
@@ -115,7 +161,8 @@
     mode = m;
     ui.menu.classList.toggle('hidden', !(m === 'menu' || m === 'paused'));
     ui.win.classList.toggle('hidden', m !== 'won');
-    ui.hud.classList.toggle('hidden', m === 'menu');
+    ui.hud.classList.toggle('hidden', m === 'menu' || m === 'quiz' || (m === 'paused' && pausedFrom === 'quiz'));
+    document.getElementById('quiz').classList.toggle('hidden', !(m === 'quiz' || (m === 'paused' && pausedFrom === 'quiz')) || quizCtl.busy);
     ui.btnStart.classList.toggle('hidden', m !== 'menu');
     ui.btnResume.classList.toggle('hidden', m !== 'paused');
     ui.btnRestart.classList.toggle('hidden', m !== 'paused');
@@ -124,15 +171,25 @@
     down.clear();
   }
 
-  function start() { Audio.unlock(); newGame(); setMode('playing'); }
-  function nextMap() {
-    if (mapIndex < MAPS.length - 1) { mapIndex++; start(); }
-    else toMenu();
+  function start() {
+    Audio.unlock();
+    if (isQuiz()) { pausedFrom = 'quiz'; setMode('quiz'); quizCtl.start(); return; }
+    pausedFrom = 'playing';
+    newGame(); setMode('playing');
   }
-  function toMenu() { newGame(); setMode('menu'); }
+  function nextMap() {
+    if (mapIndex < MAPS.length - 1) mapIndex++;
+    else mapIndex = QUIZ; // thắng Map 3 → Màn 2
+    start();
+  }
+  function toMenu() {
+    quizCtl.stop();
+    if (isQuiz()) quizCtl.reset();
+    newGame(); setMode('menu');
+  }
   function togglePause() {
-    if (mode === 'playing') setMode('paused');
-    else if (mode === 'paused') setMode('playing');
+    if (mode === 'playing' || (mode === 'quiz' && !quizCtl.busy && !quizCtl.ended)) { pausedFrom = mode; setMode('paused'); }
+    else if (mode === 'paused') setMode(pausedFrom);
   }
 
   // ---------------------------------------------------------------- keyboard
@@ -140,6 +197,11 @@
     if (ALL_GAME_KEYS.has(e.code)) e.preventDefault();
     Audio.unlock();
     if (e.repeat) { if (mode === 'playing') down.add(e.code); return; }
+    if (mode === 'quiz') {
+      if (/^Digit\d$/.test(e.code)) e.preventDefault();
+      if (quizCtl.handleKey(e.code)) return;
+      if (quizCtl.ended && e.code === 'Escape') { toMenu(); return; }
+    }
     switch (e.code) {
       case 'Enter':
       case 'NumpadEnter':
@@ -147,8 +209,8 @@
         else if (mode === 'won') nextMap();
         else if (mode === 'paused') togglePause();
         return;
-      case 'Digit1': case 'Digit2': case 'Digit3':
-      case 'Numpad1': case 'Numpad2': case 'Numpad3':
+      case 'Digit1': case 'Digit2': case 'Digit3': case 'Digit4':
+      case 'Numpad1': case 'Numpad2': case 'Numpad3': case 'Numpad4':
         if (mode === 'menu') selectMap(+e.code.slice(-1) - 1);
         return;
       case 'Escape':
@@ -157,10 +219,11 @@
       case 'KeyP':
         togglePause(); return;
       case 'KeyH':
-        if (mode === 'playing' || mode === 'paused') togglePause();
+        if (mode === 'playing' || mode === 'paused' || mode === 'quiz') togglePause();
         return;
       case 'KeyR':
-        if (mode === 'playing' || mode === 'paused' || mode === 'won') start();
+        if (mode === 'quiz' && (quizCtl.busy || quizCtl.ended)) return;
+        if (mode === 'playing' || mode === 'paused' || mode === 'won' || mode === 'quiz') start();
         return;
       case 'KeyM':
         Audio.toggleMute(); return;
@@ -215,14 +278,14 @@
     const m = MAPS[mapIndex];
     const last = mapIndex === MAPS.length - 1;
     saveUnlocked(mapIndex + 1);
+    if (last) unlockQuiz();
     ui.winTitle.textContent = last ? 'HOÀN THÀNH CẢ 3 MAP!' : `HOÀN THÀNH MAP ${mapIndex + 1}!`;
     ui.winSubtitle.textContent = `${a.kind} và ${b.kind} đã cùng nhau thoát khỏi nhà máy.`;
     ui.winText.textContent = m.winText;
     ui.winStats.innerHTML =
       `Thời gian: <b>${fmtTime(state.wonTime)}</b><br>` +
       `${a.kind} hỏng: <b>${a.deaths}</b> lần · ${b.kind} hỏng: <b>${b.deaths}</b> lần`;
-    ui.btnNext.textContent = last ? 'Về menu (Enter)' : `Map tiếp theo: ${MAPS[mapIndex + 1].title} (Enter)`;
-    ui.btnMenu.classList.toggle('hidden', last);
+    ui.btnNext.textContent = last ? 'Vào Màn 2: Chakra Quiz (Enter)' : `Map tiếp theo: ${MAPS[mapIndex + 1].title} (Enter)`;
     setMode('won');
   }
 
@@ -247,7 +310,9 @@
     } else {
       acc = 0;
     }
-    if (state) {
+    if (isQuiz()) {
+      quizCtl.frame(ctx, now / 1000, dt, mode === 'quiz');
+    } else if (state) {
       Render.updateCamera(camera, state, dt);
       Render.draw(ctx, state, camera, now / 1000);
       if (mode !== 'menu') updateHUD();
@@ -257,7 +322,7 @@
 
   // Cho phép kiểm tra / gỡ lỗi từ console: window.__polyeths.state
   window.__polyeths = {
-    Engine, Render, CFG, start, setMode, keys: down, selectMap,
+    Engine, Render, CFG, start, setMode, keys: down, selectMap, quiz: quizCtl,
     get mapIndex() { return mapIndex; },
     get unlocked() { return unlocked; },
     get mode() { return mode; },

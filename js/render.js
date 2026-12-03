@@ -673,8 +673,8 @@
       ctx.fillStyle = 'rgba(255,255,255,0.35)';
       ctx.fillRect(x + 4, y + 10, 3, h - 18);
       // tia điện nhỏ khi đứng trên sàn điện
-      const T = state.level.T;
-      const under = PE.Engine._internal.tileAt(state, Math.floor((x + w / 2) / T), Math.floor((y + h + 1) / T));
+      const T = state.level && state.level.T;
+      const under = T ? PE.Engine._internal.tileAt(state, Math.floor((x + w / 2) / T), Math.floor((y + h + 1) / T)) : '';
       if (p.onGround && under === 'E' && Math.sin(t * 30) > 0) {
         ctx.strokeStyle = 'rgba(160,230,255,0.9)'; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.moveTo(x - 3, y + h - 2); ctx.lineTo(x - 7, y + h - 10); ctx.lineTo(x - 3, y + h - 14); ctx.stroke();
@@ -732,6 +732,7 @@
     ctx.restore();
 
     // tên & P1/P2
+    if (p.hideLabel) return;
     ctx.fillStyle = p.kind === 'PET' ? '#7fd6ff' : p.kind === 'HDPE' ? '#ffb27a' : ui.color;
     ctx.font = 'bold 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -798,5 +799,5 @@
     void cfg;
   }
 
-  PE.Render = { COLORS, createCamera, updateCamera, draw };
+  PE.Render = { COLORS, createCamera, updateCamera, draw, drawPlayer, roundRect };
 })(typeof window !== 'undefined' ? window : globalThis);

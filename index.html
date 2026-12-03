@@ -28,6 +28,11 @@
         <div class="hud-hint">H: hướng dẫn · P/Esc: tạm dừng · R: chơi lại · M: âm thanh</div>
       </div>
 
+      <!-- Màn 2: Chakra Quiz Battle (dựng trong js/quiz_ui.js) -->
+      <div id="quiz" class="hidden"></div>
+      <!-- Chuyển cảnh màn đen: ROUND 2 / FINAL ROUND / GAME OVER / VICTORY -->
+      <div id="cine" class="cine hidden"></div>
+
       <!-- Màn hình bắt đầu / hướng dẫn -->
       <div id="menu" class="overlay">
         <div class="panel">
@@ -60,7 +65,7 @@
     </div>
   </div>
 
-  <!-- Thứ tự nạp: config -> các map -> maps -> engine -> render -> audio -> main -->
+  <!-- Thứ tự nạp: config -> các map -> maps -> engine -> render -> audio -> màn 2 (quiz) -> main -->
   <script src="js/config.js"></script>
   <script src="js/level.js"></script>
   <script src="js/level_pp_ldpe.js"></script>
@@ -69,6 +74,10 @@
   <script src="js/engine.js"></script>
   <script src="js/render.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/quiz_data.js"></script>
+  <script src="js/quiz.js"></script>
+  <script src="js/quiz_render.js"></script>
+  <script src="js/quiz_ui.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>

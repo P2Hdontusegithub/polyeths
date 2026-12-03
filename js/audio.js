@@ -40,6 +40,21 @@
     blocked: () => tone(300, 0.08, 'square', 0.04, 0.7),
     pad: () => tone(880, 0.25, 'sine', 0.07, 1.5),
     complete: () => { [523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, 0.2, 'triangle', 0.08), i * 110)); },
+    // ---- Màn 2: Chakra Quiz
+    quizRight: () => { tone(660, 0.1, 'triangle', 0.08); setTimeout(() => tone(990, 0.18, 'triangle', 0.08), 80); },
+    quizWrong: () => { tone(180, 0.28, 'sawtooth', 0.07, 0.6); setTimeout(() => tone(140, 0.3, 'sawtooth', 0.06, 0.6), 120); },
+    quizReady: () => { [784, 988, 1175].forEach((f, i) => setTimeout(() => tone(f, 0.18, 'sine', 0.07), i * 90)); },
+    quizPick: () => tone(520, 0.06, 'square', 0.04),
+    quizAgree: () => { tone(440, 0.15, 'triangle', 0.07); setTimeout(() => tone(660, 0.25, 'triangle', 0.07), 140); },
+    quizDisagree: () => { tone(260, 0.12, 'square', 0.05); setTimeout(() => tone(220, 0.16, 'square', 0.05), 130); },
+    quizTick: () => tone(1200, 0.05, 'square', 0.04),
+    quizLose: () => { [392, 330, 262, 196].forEach((f, i) => setTimeout(() => tone(f, 0.3, 'sawtooth', 0.06, 0.8), i * 180)); },
+    quizWin: () => SOUNDS.win(),
+    cine: (e) => {
+      if (e.cls === 'over') { tone(110, 1.2, 'sawtooth', 0.08, 0.4); return; }
+      tone(70, 0.9, 'sine', 0.14, 0.5);                       // tiếng "bùm" trầm
+      setTimeout(() => tone(e.cls === 'victory' ? 1046 : 880, 0.5, 'triangle', 0.06, 1.01), 160);
+    },
     win: () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.28, 'triangle', 0.09), i * 140)); },
   };
 

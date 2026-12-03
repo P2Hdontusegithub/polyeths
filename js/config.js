@@ -139,6 +139,24 @@
       p1: { left: ['KeyA'], right: ['KeyD'], jump: ['KeyW', 'Space'], down: ['KeyS'] },
       p2: { left: ['ArrowLeft'], right: ['ArrowRight'], jump: ['ArrowUp'], down: ['ArrowDown'] },
     },
+
+    // ---- MÀN 2: CHAKRA QUIZ BATTLE
+    QUIZ: {
+      start: 20,            // Chakra ban đầu của mỗi người
+      correct: 10,          // trả lời đúng
+      wrong: -20,           // trả lời sai
+      target: 100,          // cả hai đạt mức này -> mở Final Round
+      finalTime: 120,       // thời gian Final Round (s)
+      feedbackTime: 3.5,    // hiện kết quả + giải thích bao lâu rồi tự sang câu mới (s)
+      skipAfter: 0.8,       // sau bao lâu thì bấm phím của mình để sang câu luôn (s)
+      // Phím trả lời A / B / C / D
+      keys: {
+        p1: ['Digit1', 'Digit2', 'Digit3', 'Digit4'],
+        p2: ['Digit7', 'Digit8', 'Digit9', 'Digit0'],
+      },
+      // Mỗi bên có 3 nhân vật đại diện
+      teams: { p1: ['PET', 'PVC', 'PP'], p2: ['HDPE', 'LDPE', 'PS'] },
+    },
   };
 
   PE.CONFIG = CONFIG;

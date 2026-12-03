@@ -12,9 +12,12 @@ Gồm **3 map chơi theo thứ tự**, mỗi map dựng theo một tài liệu c
 Mỗi map là một bản đồ liên tục (Khu A → E) với lối chơi giống nhau: vượt hành lang hoá chất, mỗi nhân vật vào
 một phòng riêng lấy vật phẩm, rồi phối hợp ở thử thách cuối. Thắng map trước thì map sau được mở khoá.
 
+Thắng Map 3 thì mở **Màn 2 — Chakra Quiz Battle** (`Concept_Game_Man_2_Chakra_Quiz_Battle.docx`): thử thách kiến thức
+về phân loại nhựa RIC 1–7 với bộ 40 câu hỏi (`40_cau_hoi_trac_nghiem_nhua_RIC_man_2.docx`) và câu hỏi Final Round.
+
 - **Stack:** HTML + CSS + JavaScript thuần (Canvas 2D). Không framework, không bước build, không cần cài thư viện.
 - **Đồ hoạ & âm thanh:** vẽ bằng code và tổng hợp bằng WebAudio, không dùng file ảnh hay âm thanh ngoài.
-- **Test:** dùng trình chạy test có sẵn của Node (`node --test`). Hiện có 79 test, gồm bài cho bot chơi hết cả 3 map.
+- **Test:** dùng trình chạy test có sẵn của Node (`node --test`). Hiện có 91 test, gồm bài cho bot chơi hết cả 3 map.
 
 ---
 
@@ -30,9 +33,10 @@ npm start
 
 Sau đó mở <http://localhost:8080>. Máy chủ nằm ở `tools/serve.js`, không phụ thuộc gói nào.
 
-Bấm **Enter** hoặc nút **Bắt đầu** để vào game. Ở menu, bấm `1` `2` `3` (hoặc nhấp nút) để chọn map đã mở khoá.
+Bấm **Enter** hoặc nút **Bắt đầu** để vào game. Ở menu, bấm `1` `2` `3` (hoặc nhấp nút) để chọn map đã mở khoá,
+`4` để chọn Màn 2 (Chakra Quiz).
 
-**Mở khoá:** thắng map 1 thì mở map 2, thắng map 2 thì mở map 3 (lưu trong `localStorage` của trình duyệt).
+**Mở khoá:** thắng map 1 thì mở map 2, thắng map 2 thì mở map 3, thắng map 3 thì mở Màn 2 (lưu trong `localStorage` của trình duyệt).
 Muốn thử ngay mọi map, mở `index.html?unlock` (hoặc <http://localhost:8080/?unlock>).
 
 ## 2. Điều khiển
@@ -124,6 +128,36 @@ Muốn đổi phím thì sửa `CONTROLS` trong `js/config.js` (dùng mã `Keybo
    hạ qua kênh cuối. Nếu PS hỏng, các bè trôi về chỗ cũ để chơi lại đoạn hồ.
 4. **Khu E:** cả hai qua cầu vào EXIT.
 
+### Màn 2 — Chakra Quiz Battle
+
+Thắng Map 3 → màn hình đen, chữ **ROUND 2** hiện giữa màn → giao diện câu hỏi. Màn hình chia đôi: P1 (đội PET · PVC · PP)
+bên trái, P2 (đội HDPE · LDPE · PS) bên phải; mỗi bên một câu hỏi ngẫu nhiên riêng, 4 phương án và thanh Chakra.
+
+| | P1 | P2 |
+|---|---|---|
+| Chọn A / B / C / D | `1` `2` `3` `4` | `7` `8` `9` `0` |
+
+**Round 2** (không giới hạn thời gian, trả lời đồng thời):
+
+| Hành động | Chakra |
+|---|---|
+| Bắt đầu | 20 |
+| Trả lời đúng | +10 |
+| Trả lời sai | −20 |
+| Chakra của bất kỳ ai xuống dưới 0 | Cả hai thua → **GAME OVER** |
+| Cả hai đạt ít nhất 100 | Mở **Final Round** |
+
+- Sau mỗi câu hiện kết quả và lời giải thích, tự sang câu mới sau `QUIZ.feedbackTime` giây (hoặc bấm phím của mình để sang luôn).
+- Câu hỏi không lặp lại trong một lượt chơi (dùng hết 40 câu thì mới xáo lại). Ai đạt 100 thì dừng nhận câu, chờ đồng đội.
+
+**Final Round — The Ultimate Challenge:** màn đen hiện *FINAL ROUND / THE ULTIMATE CHALLENGE*, hai đội tiến vào giữa sân.
+Cả hai cùng giải một câu khó về HDPE/LDPE trong **2 phút**. Mỗi người chọn bằng phím của mình; chỉ khi **hai người chọn
+cùng một đáp án** thì mới chốt (chọn khác nhau thì được báo và chọn lại). Đúng → **VICTORY** (phá đảo game);
+sai hoặc hết giờ → **GAME OVER**. Kết thúc thì bấm `Enter` để về menu.
+
+`Esc`/`P` tạm dừng, `R` chơi lại Màn 2, `M` bật/tắt âm thanh. Đổi phím, điểm Chakra, thời gian Final Round, nhân vật
+mỗi đội: sửa `QUIZ` trong `js/config.js`. Câu hỏi nằm ở `js/quiz_data.js`.
+
 ### Chung cho mọi map
 
 **Hồi sinh:** khi hỏng, nhân vật hồi sinh ở đèn checkpoint gần nhất mà nó đã đi qua (đèn chuyển xanh). Số lần hỏng
@@ -144,12 +178,16 @@ js/maps.js          Danh sách map theo thứ tự + nội dung bảng hướng 
 js/engine.js        Logic thuần dùng chung cho mọi map (vật lý, va chạm, luật chơi), không dùng DOM nên test được bằng Node
 js/render.js        Vẽ Canvas: nhân vật, máy móc, chất lỏng, camera
 js/audio.js         Hiệu ứng âm thanh WebAudio
+js/quiz_data.js     ★ Màn 2: 40 câu hỏi RIC 1–7 + câu Final Round
+js/quiz.js          Màn 2: logic thuần (Chakra, phát câu không lặp, Final Round), test được bằng Node
+js/quiz_render.js   Màn 2: vẽ sân khấu canvas (6 nhân vật, hào quang Chakra, hiệu ứng đúng/sai, pháo giấy)
+js/quiz_ui.js       Màn 2: giao diện DOM chia đôi màn hình, chuyển cảnh màn đen, điều phối các pha
 js/main.js          Bàn phím, vòng lặp bước cố định 60 Hz, HUD, menu
 tools/serve.js      Máy chủ tĩnh cho `npm start`
 tests/              Test (node:test)
 ```
 
-Các script nạp theo thứ tự `config → level* → maps → engine → render → audio → main` và dùng chung biến toàn cục `PE`.
+Các script nạp theo thứ tự `config → level* → maps → engine → render → audio → quiz* → main` và dùng chung biến toàn cục `PE`.
 
 **Thêm một map mới:** tạo `js/level_xxx.js` (khai báo `characters`, lưới ô và các thực thể như `triggers`, `doors`,
 `bridges`, `orbs`, `floats`, `exitRequires`), thêm nhân vật vào `CHARACTERS` trong `config.js` nếu cần, rồi thêm
@@ -196,6 +234,7 @@ npm test
 | `tests/playthrough.test.js` | **Hai bot chỉ dùng phím ảo, chơi trọn map 1 từ Khu A tới Khu E mà không hỏng lần nào** |
 | `tests/maps.test.js` | Map 2 & 3: bản đồ hợp lệ, đủ 4 bể; lội axit/kiềm theo đúng nhân vật; sàn nóng (LDPE hỏng, PP có giới hạn rồi hạ nhiệt); chỉ LDPE uốn mình chui ống, không đứng dậy trong ống; giọt/khối cầu dung dịch; chốt, công tắc, cửa chắn, cầu chỉ đúng nhân vật kích hoạt; sàn điện; bè xốp (PS đẩy được, PVC chìm, bè trôi về khi PS hỏng); các hố/kênh quá rộng để nhảy; render không lỗi |
 | `tests/playthrough_maps.test.js` | **Bot chơi trọn map 2 và map 3 không hỏng lần nào** |
+| `tests/quiz.test.js` | Màn 2: 40 câu hợp lệ và khớp bảng đáp án; đúng +10 / sai −20; dưới 0 thì cả hai thua; đạt 100 thì dừng chờ; không lặp câu; Final Round phải thống nhất đáp án, đúng thắng, sai/hết giờ thua; vẽ canvas không lỗi |
 
 ## 7. Lưu ý khoa học
 
