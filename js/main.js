@@ -145,6 +145,7 @@
   const touchUI = document.getElementById('touch');
   const touchBar = document.getElementById('touch-bar');
   let isTouch = false;
+  const IN_APP = /PolyethsApp/.test(navigator.userAgent); // chạy trong ứng dụng Android (android/)
   function refreshTouch() {
     touchDown.clear();
     for (const b of fingers.values()) if (b) touchDown.add(b.parentNode.dataset.slot + ':' + b.dataset.act);
@@ -181,7 +182,8 @@
     document.body.classList.add('touch');
     touchBar.classList.remove('hidden');
     const de = document.documentElement;
-    touchBar.classList.toggle('no-fs', !(de.requestFullscreen || de.webkitRequestFullscreen));
+    // Ứng dụng Android (WebView) đã tự chạy toàn màn hình → ẩn nút ⛶
+    touchBar.classList.toggle('no-fs', IN_APP || !(de.requestFullscreen || de.webkitRequestFullscreen));
     updateTouchUI();
     if (ui.help && mode === 'menu') renderMenu();
   }
@@ -257,7 +259,7 @@
 
   function start() {
     Audio.unlock();
-    if (isTouch) goFullscreen();
+    if (isTouch && !IN_APP) goFullscreen();
     if (isQuiz()) { pausedFrom = 'quiz'; setMode('quiz'); quizCtl.start(); return; }
     pausedFrom = 'playing';
     newGame(); setMode('playing');
