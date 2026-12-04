@@ -13,8 +13,13 @@ rm -rf "$B/tmp"; mkdir -p "$B/tmp" "$B/lib"
 echo "== Tải công cụ"
 (cd "$A/build-tools" && mvn -q dependency:copy-dependencies -DoutputDirectory="$B/lib")
 CLI="$(ls "$B"/lib/apktool-cli-*.jar)"
-(cd "$B/tmp" && unzip -q -o "$CLI" prebuilt/linux/aapt2 prebuilt/android-framework.jar)
-AAPT2="$B/tmp/prebuilt/linux/aapt2"; chmod +x "$AAPT2"
+case "$(uname -s)" in
+  Darwin) OS=macosx ;;
+  Linux) OS=linux ;;
+  *) echo "Chỉ hỗ trợ Linux / macOS (Windows: chạy trong WSL)"; exit 1 ;;
+esac
+(cd "$B/tmp" && unzip -q -o "$CLI" "prebuilt/$OS/aapt2" prebuilt/android-framework.jar)
+AAPT2="$B/tmp/prebuilt/$OS/aapt2"; chmod +x "$AAPT2"
 FRAMEWORK="$B/tmp/prebuilt/android-framework.jar"
 ANDROID_JAR="$(ls "$B"/lib/android-4*.jar)"
 
