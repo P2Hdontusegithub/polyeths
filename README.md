@@ -57,6 +57,13 @@ Muốn thử ngay mọi map, mở `index.html?unlock` (hoặc <http://localhost:
 | `R` | Chơi lại từ đầu |
 | `M` | Bật / tắt âm thanh |
 
+### Trên điện thoại / máy tính bảng
+
+- Chơi ở **màn hình ngang**: nếu cầm dọc, game hiện lời nhắc xoay ngang. Khi bấm *Bắt đầu*, trình duyệt hỗ trợ (Android Chrome…) sẽ vào toàn màn hình và khoá hướng ngang.
+- Hai cụm nút cảm ứng: **P1 bên trái**, **P2 bên phải** (◀ ▶ di chuyển · ▲ nhảy · ▼ xuống). Có thể trượt ngón giữa các nút, nhiều ngón cùng lúc.
+- Thanh nút trên cùng: ⏸ tạm dừng · 🔊 âm thanh · ⛶ toàn màn hình. Game tự tạm dừng khi chuyển sang ứng dụng khác.
+- Màn 2: chạm đáp án ở nửa của mình; Final Round chạm ô **P1** / **P2** trong đáp án muốn chọn.
+
 Muốn đổi phím thì sửa `CONTROLS` trong `js/config.js` (dùng mã `KeyboardEvent.code`, ví dụ `KeyJ`, `Numpad0`).
 
 ## 3. Cách chơi

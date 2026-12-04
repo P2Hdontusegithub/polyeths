@@ -88,6 +88,9 @@
       if (busy || ended || !quiz) return;
       const li = e.target.closest('.qp-opts li');
       if (li) { Quiz.press(quiz, li.dataset.slot, +li.dataset.i); return; }
+      // Final Round: chạm ô P1 / P2 trong đáp án để người đó chọn đáp án ấy
+      const pick = e.target.closest('.qf-opt .pick');
+      if (pick) { Quiz.press(quiz, pick.classList.contains('p1') ? 'p1' : 'p2', +pick.closest('.qf-opt').dataset.i); }
     });
 
     // ------------------------------------------------------------ chuyển cảnh
