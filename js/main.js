@@ -58,7 +58,7 @@
       return `<div class="card char" style="--c:${cu.color}"><h3>P${i + 1} — ${c.kind} ${cu.symbol}</h3>` +
         `<p class="keys">${c.keys}</p><ul>${c.bullets.map((b) => `<li>${b}</li>`).join('')}</ul></div>`;
     }).join('');
-    return touchNote('<b>Điều khiển cảm ứng:</b> P1 dùng cụm nút bên trái, P2 dùng cụm nút bên phải (◀ ▶ di chuyển · ▲ nhảy · ▼ xuống). Nút ⏸ ở trên cùng để tạm dừng.') +
+    return touchNote('<b>Điều khiển cảm ứng:</b> P1 nửa trái, P2 nửa phải màn hình. Chạm và kéo <b>joystick</b>: trái/phải để chạy, <b>gạt lên để nhảy</b> (luôn nhảy cao nhất), kéo xuống để xuống. Nút ⏸ ở trên cùng để tạm dừng.') +
       `<div class="cols">${cards}</div>` +
       `<div class="card"><h3>Mục tiêu</h3><ol>${m.goals.map((g) => `<li>${g}</li>`).join('')}</ol>` +
       `<p class="small">Hỏng thì hồi sinh ở đèn checkpoint gần nhất (đèn xanh). Hai nhân vật không thể tách nhau quá xa. ` +
@@ -134,44 +134,103 @@
     const t = (a) => touchDown.has(slot + ':' + a);
     return {
       left: any(map.left) || t('left'), right: any(map.right) || t('right'),
-      jump: any(map.jump) || t('jump'), down: any(map.down) || t('down'),
+      jump: any(map.jump) || jumpLatch[slot] > 0, down: any(map.down) || t('down'),
     };
   }
 
   // ---------------------------------------------------------------- cảm ứng (điện thoại / máy tính bảng)
-  // Mỗi ngón tay (pointerId) giữ một nút; trượt ngón sang nút khác trong cùng cụm thì đổi nút.
-  const touchDown = new Set();   // 'p1:left', 'p2:jump', ...
-  const fingers = new Map();     // pointerId -> nút đang giữ
+  // Mỗi người một joystick nổi: chạm vào đâu trong vùng của mình thì gốc joystick đặt ở đó.
+  //   kéo trái/phải = di chuyển · kéo xuống = xuống · gạt lên = nhảy (luôn nhảy cao nhất).
+  const touchDown = new Set();   // 'p1:left', 'p1:down', ...
+  // Gạt lên: giữ lệnh nhảy tới đỉnh cú nhảy (game cắt bớt độ cao nếu thả nhảy sớm) → luôn nhảy cao nhất
+  const jumpLatch = { p1: 0, p2: 0 }; // thời gian còn giữ (s)
+  const JUMP_LATCH_MAX = 0.8;
   const touchUI = document.getElementById('touch');
   const touchBar = document.getElementById('touch-bar');
   let isTouch = false;
   const IN_APP = /PolyethsApp/.test(navigator.userAgent); // chạy trong ứng dụng Android (android/)
+  const STICK = { move: 0.3, down: 0.55, jump: 0.5 }; // ngưỡng (tỉ lệ bán kính)
+  const sticks = {};
+  touchUI.querySelectorAll('.pad').forEach((pad) => {
+    sticks[pad.dataset.slot] = {
+      zone: pad.querySelector('.stick-zone'), el: pad.querySelector('.stick'), knob: pad.querySelector('.knob'),
+      pid: null, cx: 0, cy: 0, r: 1, nx: 0, ny: 0,
+    };
+  });
+
+  // Hướng từ độ lệch joystick (nx, ny trong [-1, 1], y dương là xuống)
+  function stickDirs(nx, ny) {
+    return {
+      left: nx < -STICK.move, right: nx > STICK.move,
+      down: ny > STICK.down && ny > Math.abs(nx),
+      jump: -ny > STICK.jump && -ny > Math.abs(nx) * 0.58, // trong khoảng ±60° quanh hướng lên
+    };
+  }
   function refreshTouch() {
     touchDown.clear();
-    for (const b of fingers.values()) if (b) touchDown.add(b.parentNode.dataset.slot + ':' + b.dataset.act);
-    touchUI.querySelectorAll('.tbtn').forEach((b) => b.classList.toggle('on', [...fingers.values()].includes(b)));
+    for (const [slot, st] of Object.entries(sticks)) {
+      const d = st.pid === null ? {} : stickDirs(st.nx, st.ny);
+      for (const k in d) if (d[k] && k !== 'jump') touchDown.add(slot + ':' + k);
+      if (d.jump && !st.up) jumpLatch[slot] = JUMP_LATCH_MAX; // vừa gạt lên → nhảy
+      st.up = !!d.jump;
+    }
   }
-  function clearTouch() { fingers.clear(); refreshTouch(); }
-  function fingerAt(e) {
-    const el = document.elementFromPoint(e.clientX, e.clientY);
-    return el && el.classList.contains('tbtn') ? el : null;
+  // Gọi sau mỗi bước mô phỏng: nhả lệnh nhảy khi nhân vật đã qua đỉnh (hoặc không nhảy được)
+  function tickJumpLatch(dt) {
+    for (const slot of ['p1', 'p2']) {
+      if (jumpLatch[slot] <= 0) continue;
+      jumpLatch[slot] -= dt;
+      const p = state.players.find((q) => q.slot === slot);
+      if (!p || (JUMP_LATCH_MAX - jumpLatch[slot] > 0.15 && p.vy >= 0)) jumpLatch[slot] = 0;
+    }
+  }
+  function resetStick(st) {
+    st.pid = null; st.nx = st.ny = 0; st.up = false;
+    st.el.classList.remove('active');
+    st.el.style.left = st.el.style.right = st.el.style.top = st.el.style.bottom = '';
+    st.knob.style.transform = '';
+  }
+  function clearTouch() {
+    jumpLatch.p1 = jumpLatch.p2 = 0;
+    Object.values(sticks).forEach(resetStick);
+    refreshTouch();
+  }
+  function moveStick(st, x, y) {
+    let dx = x - st.cx, dy = y - st.cy;
+    const len = Math.hypot(dx, dy);
+    if (len > st.r) { dx *= st.r / len; dy *= st.r / len; }
+    st.nx = dx / st.r; st.ny = dy / st.r;
+    st.knob.style.transform = `translate(${dx}px, ${dy}px)`;
   }
   touchUI.addEventListener('pointerdown', (e) => {
-    const b = fingerAt(e);
-    if (!b) return;
+    const zone = e.target.closest('.stick-zone');
+    if (!zone) return;
     e.preventDefault();
     Audio.unlock();
-    try { e.target.releasePointerCapture(e.pointerId); } catch (err) { /* bỏ qua */ }
-    fingers.set(e.pointerId, b);
+    const st = sticks[zone.parentNode.dataset.slot];
+    if (st.pid !== null) return; // joystick này đã có ngón khác giữ
+    try { zone.setPointerCapture(e.pointerId); } catch (err) { /* bỏ qua */ }
+    // Đặt gốc joystick ngay dưới ngón tay
+    const zr = zone.getBoundingClientRect();
+    st.r = st.el.offsetWidth / 2;
+    st.pid = e.pointerId; st.cx = e.clientX; st.cy = e.clientY;
+    st.el.style.right = st.el.style.bottom = 'auto';
+    st.el.style.left = `${e.clientX - zr.left - st.r}px`;
+    st.el.style.top = `${e.clientY - zr.top - st.r}px`;
+    st.el.classList.add('active');
+    moveStick(st, e.clientX, e.clientY);
     refreshTouch();
   });
-  touchUI.addEventListener('pointermove', (e) => {
-    if (!fingers.has(e.pointerId)) return;
-    const b = fingerAt(e);
-    const prev = fingers.get(e.pointerId);
-    if (b !== prev) { fingers.set(e.pointerId, b); refreshTouch(); }
+  window.addEventListener('pointermove', (e) => {
+    for (const st of Object.values(sticks)) {
+      if (st.pid === e.pointerId) { moveStick(st, e.clientX, e.clientY); refreshTouch(); }
+    }
   });
-  const liftFinger = (e) => { if (fingers.delete(e.pointerId)) refreshTouch(); };
+  const liftFinger = (e) => {
+    let changed = false;
+    for (const st of Object.values(sticks)) if (st.pid === e.pointerId) { resetStick(st); changed = true; }
+    if (changed) refreshTouch();
+  };
   window.addEventListener('pointerup', liftFinger);
   window.addEventListener('pointercancel', liftFinger);
   touchUI.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -398,6 +457,7 @@
       let steps = 0;
       while (acc >= CFG.FIXED_DT && steps < 6) {
         Engine.update(state, { p1: readInput('p1'), p2: readInput('p2') }, CFG.FIXED_DT);
+        tickJumpLatch(CFG.FIXED_DT);
         acc -= CFG.FIXED_DT;
         steps++;
       }

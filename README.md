@@ -60,7 +60,7 @@ Muốn thử ngay mọi map, mở `index.html?unlock` (hoặc <http://localhost:
 ### Trên điện thoại / máy tính bảng
 
 - Chơi ở **màn hình ngang**: nếu cầm dọc, game hiện lời nhắc xoay ngang. Khi bấm *Bắt đầu*, trình duyệt hỗ trợ (Android Chrome…) sẽ vào toàn màn hình và khoá hướng ngang.
-- Hai cụm nút cảm ứng: **P1 bên trái**, **P2 bên phải** (◀ ▶ di chuyển · ▲ nhảy · ▼ xuống). Có thể trượt ngón giữa các nút, nhiều ngón cùng lúc.
+- Mỗi người một **joystick**: **P1 nửa trái**, **P2 nửa phải** màn hình. Chạm vào đâu trong vùng của mình thì joystick đặt ngay ở đó. Kéo trái/phải để chạy, **gạt lên để nhảy** (luôn nhảy cao nhất, gạt chéo để vừa chạy vừa nhảy), kéo xuống để xuống / chui ống.
 - Thanh nút trên cùng: ⏸ tạm dừng · 🔊 âm thanh · ⛶ toàn màn hình. Game tự tạm dừng khi chuyển sang ứng dụng khác.
 - Màn 2: chạm đáp án ở nửa của mình; Final Round chạm ô **P1** / **P2** trong đáp án muốn chọn.
 

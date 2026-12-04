@@ -304,31 +304,36 @@ body.touch .hud-hint, body.touch .qf-keys, body.touch .qp-opts li kbd { display:
 body.touch .qp-opts li { padding: 6px 8px; }
 
 #touch { position: fixed; inset: 0; z-index: 20; pointer-events: none; }
+/* Mỗi người một joystick nổi (chạm đâu trong vùng thì gốc đặt ở đó); gạt lên = nhảy */
 #touch .pad {
-  --s: clamp(44px, min(11vh, 7vw), 76px);
-  position: absolute; bottom: max(10px, env(safe-area-inset-bottom));
-  display: grid; grid-template-columns: repeat(3, var(--s)); grid-template-rows: repeat(2, var(--s));
-  gap: 4px; pointer-events: auto; touch-action: none;
+  --R: clamp(40px, 12vh, 70px);           /* bán kính joystick */
+  position: absolute; top: 28%; bottom: 0; width: 40vw; pointer-events: none;
 }
-#touch .pad[data-slot="p1"] { left: max(10px, env(safe-area-inset-left)); --c: #7fd6ff; }
-#touch .pad[data-slot="p2"] { right: max(10px, env(safe-area-inset-right)); --c: #ffb27a; }
-.tbtn {
-  padding: 0; border-radius: 50%;
-  font-size: calc(var(--s) * 0.38); line-height: 1; font-weight: 800;
-  color: var(--c); background: rgba(8, 12, 20, 0.45);
-  border: 2px solid color-mix(in srgb, var(--c) 70%, transparent);
-  touch-action: none; -webkit-user-select: none; user-select: none;
+#touch .pad[data-slot="p1"] { left: 0; --c: #7fd6ff; }
+#touch .pad[data-slot="p2"] { right: 0; --c: #ffb27a; }
+.stick-zone { position: absolute; top: 0; bottom: 0; width: 100%; pointer-events: auto; touch-action: none; }
+.pad[data-slot="p1"] .stick-zone { left: 0; }
+.pad[data-slot="p2"] .stick-zone { right: 0; }
+.stick {
+  position: absolute; bottom: max(14px, env(safe-area-inset-bottom));
+  width: calc(var(--R) * 2); height: calc(var(--R) * 2); border-radius: 50%;
+  background: radial-gradient(circle, rgba(8, 12, 20, 0.15), rgba(8, 12, 20, 0.5));
+  border: 2px solid color-mix(in srgb, var(--c) 55%, transparent);
+  opacity: 0.55; transition: opacity 0.15s; pointer-events: none;
 }
-.tbtn.on { background: color-mix(in srgb, var(--c) 55%, transparent); color: #fff; transform: scale(0.94); }
-.tbtn.up { grid-column: 2; grid-row: 1; }
-.tbtn.left { grid-column: 1; grid-row: 2; }
-.tbtn.down { grid-column: 2; grid-row: 2; }
-.tbtn.right { grid-column: 3; grid-row: 2; }
+.pad[data-slot="p1"] .stick { left: max(18px, env(safe-area-inset-left)); }
+.pad[data-slot="p2"] .stick { right: max(18px, env(safe-area-inset-right)); }
+.stick.active { opacity: 1; transition: none; }
+.knob {
+  position: absolute; left: 50%; top: 50%;
+  width: var(--R); height: var(--R); margin: calc(var(--R) / -2) 0 0 calc(var(--R) / -2); border-radius: 50%;
+  background: color-mix(in srgb, var(--c) 60%, transparent); border: 2px solid var(--c);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--c) 45%, transparent);
+}
 .pad-tag {
-  grid-column: 1; grid-row: 1; align-self: center; justify-self: center;
-  font-weight: 800; font-size: 0.8em; color: var(--c); opacity: 0.8; pointer-events: none;
+  position: absolute; left: 0; right: 0; top: calc(var(--R) * -0.55); text-align: center;
+  font-weight: 800; font-size: 0.85em; color: var(--c); pointer-events: none;
 }
-#touch .pad[data-slot="p2"] .pad-tag { grid-column: 3; }
 
 #touch-bar {
   position: fixed; z-index: 21; top: max(6px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
