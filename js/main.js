@@ -50,13 +50,16 @@
 
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
+  const touchNote = (html) => (document.body.classList.contains('touch') ? `<div class="card touch-note">${html}</div>` : '');
+
   function helpHTML(m) {
     const cards = m.cards.map((c, i) => {
       const cu = PE.CHAR_UI[c.kind];
       return `<div class="card char" style="--c:${cu.color}"><h3>P${i + 1} — ${c.kind} ${cu.symbol}</h3>` +
         `<p class="keys">${c.keys}</p><ul>${c.bullets.map((b) => `<li>${b}</li>`).join('')}</ul></div>`;
     }).join('');
-    return `<div class="cols">${cards}</div>` +
+    return touchNote('<b>Điều khiển cảm ứng:</b> P1 dùng cụm nút bên trái, P2 dùng cụm nút bên phải (◀ ▶ di chuyển · ▲ nhảy · ▼ xuống). Nút ⏸ ở trên cùng để tạm dừng.') +
+      `<div class="cols">${cards}</div>` +
       `<div class="card"><h3>Mục tiêu</h3><ol>${m.goals.map((g) => `<li>${g}</li>`).join('')}</ol>` +
       `<p class="small">Hỏng thì hồi sinh ở đèn checkpoint gần nhất (đèn xanh). Hai nhân vật không thể tách nhau quá xa. ` +
       `Đứng cạnh biển <b>!</b> để đọc gợi ý.</p></div>` +
@@ -69,7 +72,8 @@
     const kb = (slot) => Q.keys[slot].map((k, i) => `<kbd>${k.replace(/^Digit/, '')}</kbd> ${'ABCD'[i]}`).join(' · ');
     const card = (slot, i) => `<div class="card char" style="--c:${i ? '#ffb27a' : '#7fd6ff'}"><h3>P${i + 1} — ` +
       `${Q.teams[slot].map((k) => `${k} ${PE.CHAR_UI[k].symbol}`).join(' · ')}</h3><p class="keys">${kb(slot)}</p></div>`;
-    return `<div class="cols">${card('p1', 0)}${card('p2', 1)}</div>` +
+    return touchNote('<b>Cảm ứng:</b> P1 chạm đáp án ở nửa trái, P2 ở nửa phải. Final Round: mỗi người chạm ô <b>P1</b> / <b>P2</b> của mình trong đáp án muốn chọn.') +
+      `<div class="cols">${card('p1', 0)}${card('p2', 1)}</div>` +
       `<div class="card"><h3>Round 2 — tích luỹ Chakra</h3><ul>` +
       `<li>Màn hình chia đôi, mỗi người một câu hỏi ngẫu nhiên riêng (bộ 40 câu về nhựa RIC 1–7, không lặp lại). Trả lời đồng thời, <b>không giới hạn thời gian</b>.</li>` +
       `<li>Mỗi người bắt đầu với <b>${Q.start}</b> Chakra · đúng <b class="naoh">+${Q.correct}</b> · sai <b style="color:#ff6b6b">${Q.wrong}</b>.</li>` +
@@ -127,7 +131,85 @@
   function readInput(slot) {
     const map = CFG.CONTROLS[slot];
     const any = (codes) => codes.some((c) => down.has(c));
-    return { left: any(map.left), right: any(map.right), jump: any(map.jump), down: any(map.down) };
+    const t = (a) => touchDown.has(slot + ':' + a);
+    return {
+      left: any(map.left) || t('left'), right: any(map.right) || t('right'),
+      jump: any(map.jump) || t('jump'), down: any(map.down) || t('down'),
+    };
+  }
+
+  // ---------------------------------------------------------------- cảm ứng (điện thoại / máy tính bảng)
+  // Mỗi ngón tay (pointerId) giữ một nút; trượt ngón sang nút khác trong cùng cụm thì đổi nút.
+  const touchDown = new Set();   // 'p1:left', 'p2:jump', ...
+  const fingers = new Map();     // pointerId -> nút đang giữ
+  const touchUI = document.getElementById('touch');
+  const touchBar = document.getElementById('touch-bar');
+  let isTouch = false;
+  function refreshTouch() {
+    touchDown.clear();
+    for (const b of fingers.values()) if (b) touchDown.add(b.parentNode.dataset.slot + ':' + b.dataset.act);
+    touchUI.querySelectorAll('.tbtn').forEach((b) => b.classList.toggle('on', [...fingers.values()].includes(b)));
+  }
+  function clearTouch() { fingers.clear(); refreshTouch(); }
+  function fingerAt(e) {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    return el && el.classList.contains('tbtn') ? el : null;
+  }
+  touchUI.addEventListener('pointerdown', (e) => {
+    const b = fingerAt(e);
+    if (!b) return;
+    e.preventDefault();
+    Audio.unlock();
+    try { e.target.releasePointerCapture(e.pointerId); } catch (err) { /* bỏ qua */ }
+    fingers.set(e.pointerId, b);
+    refreshTouch();
+  });
+  touchUI.addEventListener('pointermove', (e) => {
+    if (!fingers.has(e.pointerId)) return;
+    const b = fingerAt(e);
+    const prev = fingers.get(e.pointerId);
+    if (b !== prev) { fingers.set(e.pointerId, b); refreshTouch(); }
+  });
+  const liftFinger = (e) => { if (fingers.delete(e.pointerId)) refreshTouch(); };
+  window.addEventListener('pointerup', liftFinger);
+  window.addEventListener('pointercancel', liftFinger);
+  touchUI.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  function enableTouch() {
+    if (isTouch) return;
+    isTouch = true;
+    document.body.classList.add('touch');
+    touchBar.classList.remove('hidden');
+    const de = document.documentElement;
+    touchBar.classList.toggle('no-fs', !(de.requestFullscreen || de.webkitRequestFullscreen));
+    updateTouchUI();
+    if (ui.help && mode === 'menu') renderMenu();
+  }
+  if (window.matchMedia && matchMedia('(pointer: coarse)').matches) setTimeout(enableTouch);
+  window.addEventListener('touchstart', enableTouch, { passive: true, once: true });
+
+  function updateTouchUI() {
+    if (!isTouch) return;
+    touchUI.classList.toggle('hidden', mode !== 'playing');
+    touchBar.classList.toggle('ingame', mode === 'playing' || mode === 'quiz');
+    $('btn-mute').textContent = Audio.muted ? '🔇' : '🔊';
+  }
+
+  // Điện thoại: vào toàn màn hình và khoá xoay ngang khi bắt đầu (trình duyệt hỗ trợ thì dùng, không thì thôi)
+  function goFullscreen() {
+    const de = document.documentElement;
+    const req = de.requestFullscreen || de.webkitRequestFullscreen;
+    if (!req || document.fullscreenElement || document.webkitFullscreenElement) return lockLandscape();
+    try {
+      const r = req.call(de, { navigationUI: 'hide' });
+      if (r && r.then) r.then(lockLandscape, () => {});
+    } catch (err) { /* bỏ qua */ }
+  }
+  function lockLandscape() {
+    try {
+      const o = screen.orientation;
+      if (o && o.lock) o.lock('landscape').catch(() => {});
+    } catch (err) { /* bỏ qua */ }
   }
 
   // ---------------------------------------------------------------- game state
@@ -169,10 +251,13 @@
     ui.mapSelect.classList.toggle('hidden', m !== 'menu');
     if (m === 'menu' || m === 'paused') renderMenu();
     down.clear();
+    clearTouch();
+    updateTouchUI();
   }
 
   function start() {
     Audio.unlock();
+    if (isTouch) goFullscreen();
     if (isQuiz()) { pausedFrom = 'quiz'; setMode('quiz'); quizCtl.start(); return; }
     pausedFrom = 'playing';
     newGame(); setMode('playing');
@@ -226,12 +311,23 @@
         if (mode === 'playing' || mode === 'paused' || mode === 'won' || mode === 'quiz') start();
         return;
       case 'KeyM':
-        Audio.toggleMute(); return;
+        Audio.toggleMute(); updateTouchUI(); return;
     }
     if (mode === 'playing') down.add(e.code);
   });
   window.addEventListener('keyup', (e) => { down.delete(e.code); });
-  window.addEventListener('blur', () => down.clear());
+  window.addEventListener('blur', () => { down.clear(); clearTouch(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && (mode === 'playing' || mode === 'quiz')) togglePause();
+  });
+
+  $('btn-pause').addEventListener('click', () => { Audio.unlock(); togglePause(); });
+  $('btn-mute').addEventListener('click', () => { Audio.unlock(); Audio.toggleMute(); updateTouchUI(); });
+  $('btn-fs').addEventListener('click', () => {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } else goFullscreen();
+  });
 
   ui.btnStart.addEventListener('click', start);
   ui.btnAgain.addEventListener('click', start);

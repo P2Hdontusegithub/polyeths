@@ -2,7 +2,11 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#05070b" />
   <title>The Polyeths</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
@@ -63,6 +67,36 @@
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Điều khiển cảm ứng (chỉ hiện trên thiết bị cảm ứng) -->
+  <div id="touch" class="hidden" aria-hidden="true">
+    <div class="pad" data-slot="p1">
+      <button class="tbtn up" data-act="jump">▲</button>
+      <button class="tbtn left" data-act="left">◀</button>
+      <button class="tbtn down" data-act="down">▼</button>
+      <button class="tbtn right" data-act="right">▶</button>
+      <span class="pad-tag">P1</span>
+    </div>
+    <div class="pad" data-slot="p2">
+      <button class="tbtn up" data-act="jump">▲</button>
+      <button class="tbtn left" data-act="left">◀</button>
+      <button class="tbtn down" data-act="down">▼</button>
+      <button class="tbtn right" data-act="right">▶</button>
+      <span class="pad-tag">P2</span>
+    </div>
+  </div>
+  <div id="touch-bar" class="hidden">
+    <button id="btn-pause" title="Tạm dừng">⏸</button>
+    <button id="btn-mute" title="Âm thanh">🔊</button>
+    <button id="btn-fs" title="Toàn màn hình">⛶</button>
+  </div>
+
+  <!-- Màn hình dọc trên điện thoại: nhắc xoay ngang -->
+  <div id="rotate">
+    <div class="rotate-phone">📱</div>
+    <p><b>Hãy xoay ngang điện thoại</b></p>
+    <p class="small">The Polyeths chơi ở chế độ màn hình ngang.</p>
   </div>
 
   <!-- Thứ tự nạp: config -> các map -> maps -> engine -> render -> audio -> màn 2 (quiz) -> main -->
