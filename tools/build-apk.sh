@@ -49,5 +49,10 @@ if [ ! -f "$KEYSTORE" ]; then
 fi
 SIGNCP="$(ls "$B"/lib/apksig-*.jar)"
 javac -nowarn -cp "$SIGNCP" -d "$B/tmp" "$A/build-tools/ApkSign.java"
-java -cp "$SIGNCP:$B/tmp" ApkSign "$KEYSTORE" "$KEYSTORE_PASS" "$KEY_ALIAS" "$B/tmp/unsigned.apk" "$OUT"
+# apksig 2.3.0 dùng API nội bộ sun.security.* (Java 9+ cần mở ra)
+OPENS=""
+for p in sun.security.x509 sun.security.pkcs sun.security.util; do
+  OPENS="$OPENS --add-exports java.base/$p=ALL-UNNAMED --add-opens java.base/$p=ALL-UNNAMED"
+done
+java $OPENS -cp "$SIGNCP:$B/tmp" ApkSign "$KEYSTORE" "$KEYSTORE_PASS" "$KEY_ALIAS" "$B/tmp/unsigned.apk" "$OUT"
 echo "== Xong: $OUT ($(du -h "$OUT" | cut -f1))"
