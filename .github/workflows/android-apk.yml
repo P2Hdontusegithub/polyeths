@@ -1,6 +1,6 @@
 # Đóng gói game thành APK Android (tools/build-apk.sh).
 # - Push lên nhánh có thay đổi game / android: build thử, APK nằm trong mục Artifacts của lần chạy.
-# - Push tag v* (ví dụ v1.0.0): build và tạo GitHub Release đính kèm APK.
+# - Push tag v* (ví dụ v1.0.0) hoặc tạo Release trên GitHub: build và đính kèm APK vào Release.
 # - Chạy tay (Actions → Android APK → Run workflow): build thử.
 #
 # Khoá ký: đặt secret ANDROID_KEYSTORE_BASE64 (file .p12 mã hoá base64) và ANDROID_KEYSTORE_PASS
@@ -13,6 +13,8 @@ on:
     tags: ['v*']
     branches: ['**']
     paths: ['index.html', 'css/**', 'js/**', 'android/**', 'tools/build-apk.sh', '.github/workflows/android-apk.yml']
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -71,11 +73,15 @@ jobs:
           name: ${{ env.APK }}
           path: ${{ env.APK }}
 
-      - name: Tạo GitHub Release
+      - name: Đính kèm APK vào GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$APK" --clobber
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" "$APK" \
             --title "The Polyeths $GITHUB_REF_NAME (Android)" \
             --notes "Bản Android của The Polyeths. Tải **$APK**, mở trên điện thoại (Android 5.0+) và cho phép cài từ nguồn không xác định. Màn hình ngang, toàn màn hình; nút cảm ứng P1 bên trái, P2 bên phải. Nút Back: tạm dừng / tiếp tục; ở menu thì thoát."
